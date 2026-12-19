@@ -6,6 +6,7 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-no%20dependencies-f7df1e)
 ![Runs in browser](https://img.shields.io/badge/runs-in%20the%20browser-2ea44f)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+[![Live demo](https://img.shields.io/badge/live%20demo-open-8a2be2)](https://jaskaraniit.github.io/overfit-lab/)
 
 > *Can I trust the entire research process that produced this backtest result?*
 
@@ -14,6 +15,10 @@ Search enough strategies and one of them will look brilliant on pure noise. Over
 It answers three questions on one screen: **What did I find? How much did I search? How much should I trust it?** It is willing to answer *"I don't know"*. Every conclusion is labelled as evidence of skill, insufficient evidence, or evidence against the claim.
 
 Everything runs in the browser (Web Workers): no server, no build step, no runtime dependencies, no AI chatbot. Every number comes from a documented statistical procedure.
+
+### [▶ Live demo: jaskaraniit.github.io/overfit-lab](https://jaskaraniit.github.io/overfit-lab/)
+
+Open it in any browser. Nothing to install, and all calculations run on your machine.
 
 ![Dashboard](screenshots/dashboard.png)
 
