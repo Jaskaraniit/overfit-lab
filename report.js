@@ -27,7 +27,7 @@
   function canonicalConfig(cfg) {
     const keys = ['source', 'family', 'gridN', 'costBps', 'longShort', 'metric', 'seed', 'years', 'oosYears', 'lockYears', 'vol', 'drift', 'trend',
       'regimeDays', 'assets', 'assetCorr', 'weighting', 'S', 'B', 'block', 'bootSeed', 'ppy', 'oosFrac', 'lockFrac',
-      'rebalance', 'edgeFraction', 'purge', 'embargo', 'costModel'];
+      'rebalance', 'edgeFraction', 'purge', 'embargo', 'costModel', 'signalLag'];
     const o = {};
     for (const k of keys) if (cfg[k] !== undefined && cfg[k] !== null) o[k] = cfg[k];
     if (o.rebalance === 1) delete o.rebalance;
@@ -39,14 +39,16 @@
     return o;
   }
 
-  function experimentId(version, datasetHash, cfg, methodology = 'M4.0') {
+  function experimentId(version, datasetHash, cfg, methodology = 'M4.1') {
     return 'OL-' + S.sha256(JSON.stringify({ v: version, m: methodology, d: datasetHash, c: canonicalConfig(cfg) })).slice(0, 10).toUpperCase();
   }
 
-  /** Digest of the numerical results (rounded to 1e-9) used to verify a reproduction. */
+  /** Digest of the numerical results (rounded to 1e-9) used to verify a reproduction. v4.1: the DSR at the
+   *  'every search on this dataset' count is excluded, because it depends on this browser's ledger, not on the
+   *  experiment; a re-run elsewhere (archive verification) must reproduce the digest. */
   function resultDigest(r) {
     const R = v => Number.isFinite(v) ? Math.round(v * 1e9) / 1e9 : String(v);
-    const core = { N: r.N, best: r.best, sr: R(r.winner.is.srAnn), dsr: Object.fromEntries(Object.entries(r.dsr).map(([k, v]) => [k, R(v.dsr)])),
+    const core = { N: r.N, best: r.best, sr: R(r.winner.is.srAnn), dsr: Object.fromEntries(Object.entries(r.dsr).filter(([k]) => k !== 'session').map(([k, v]) => [k, R(v.dsr)])),
       pbo: R(r.cscv.pbo), rc: R(r.rc.p), spa: R(r.spa.pConsistent), boot: R(r.haircut.bootstrap.pAdj), oos: r.oos ? R(r.oos.srAnn) : null,
       eff: [R(r.eff.pr), R(r.eff.erank), r.eff.n90, r.eff.clusters, R(r.eff.implied)],
       v4: r.pboCompare ? { pbo: r.pboCompare.designs.map(d => R(d.pbo)), step: R(r.stepdown.pWinner) } : null };
@@ -92,7 +94,14 @@
         stepdown: r.stepdown ? { pWinner: r.stepdown.pWinner, significantVariants: r.stepdown.nSignificant } : null,
         methodsAgreement: r.agreement ? { state: r.agreement.state, methods: r.agreement.rows.map(x => ({ method: x.key, value: x.value, significant: x.sig })) } : null,
         costModel: r.costModel || null,
+        costEvidenceLevels: r.costs && r.costs.rows[0].evidence ? r.costs.rows.map(x => ({ bps: x.bps, evidence: x.evidence })) : null,
+        capacity: r.capacity ? { baseCapital: r.capacity.baseCapital, halfSharpeCapital: r.capacity.halfSharpeCapital, zeroSharpeCapital: r.capacity.zeroSharpeCapital, rows: r.capacity.rows.map(x => ({ capital: x.capital, sharpe: x.sharpe, costPctYr: x.costPctYr })), note: r.capacity.note } : null,
       },
+      searchLedger: extra.ledger ? { observedVariants: extra.ledger.observedVariants, experiments: extra.ledger.experiments.length, declarations: extra.ledger.declarations.length, declaredRange: extra.ledger.declaredRange, unknown: extra.ledger.coverage.unknown.dimensions } : null,
+      evidenceMatrix: extra.matrix ? extra.matrix.rows.map(x => ({ category: x.key, level: x.level })) : null,
+      modelRisk: extra.modelRisk ? extra.modelRisk.rows.map(x => ({ item: x.key, severity: x.severity })) : null,
+      lineageHash: extra.lineage ? extra.lineage.finalHash : null,
+      confidence: r.verdict.confidence ? r.verdict.confidence.level : null,
       provenance: extra.provenance ? Object.fromEntries(extra.provenance.rows) : null,
       degreesOfFreedom: extra.dof ? { items: extra.dof.items.map(i => ({ item: i.key, status: i.status, choices: i.choices })), complexity: extra.dof.complexity, bits: extra.dof.bits, assumption: extra.dof.assumption } : null,
       whatWouldConvince: extra.convince ? extra.convince.map(c => ({ need: c.need, current: c.current })) : null,
@@ -201,10 +210,13 @@
 <tr><th>Variants considered</th><td>${r.N.toLocaleString('en-US')}</td><td>${nf(d.central.n)} effective <small>(${nf(d.aggressive.n)}–${nf(d.conservative.n)})</small></td><td>1 (the winner)</td></tr></tbody></table>
 ${sc ? `<p><b>Credibility scores</b> (rule-based indices, 0–100; context for the verdict, not part of it): evidence of skill ${sc.skill}, selection robustness ${sc.robustness}, OOS evidence ${sc.oos}, data integrity ${sc.integrity}, research disclosure ${sc.disclosure}, reproducibility ${sc.reproducibility}.${au ? ` <b>Auditor: ${esc(au.verdict)}</b> — ${esc(au.why)}` : ''}</p>` : ''}
 ${r.agreement && r.agreement.disagree ? '<p><b>METHODS DISAGREE.</b> The deflated Sharpe, Reality Check, SPA and step-down bootstrap do not reach the same conclusion; the verdict is made more cautious rather than forced into agreement.</p>' : ''}
+${r.verdict.confidence ? `<p><b>Confidence in this verdict: ${esc(r.verdict.confidence.level)}</b>${r.verdict.confidence.reasons.length ? ' — ' + r.verdict.confidence.reasons.map(esc).join(' ') : ''} <small>${esc(r.verdict.confidence.note)}</small></p>` : ''}
 ${svgWaterfall(r.waterfall)}
 
-<h2>What would convince me?</h2>
-${extra.convince && extra.convince.length ? `<table><thead><tr><th>What is missing</th><th>Now</th></tr></thead><tbody>${extra.convince.map(c => `<tr><td>${esc(c.need)}</td><td>${esc(c.current)}</td></tr>`).join('')}</tbody></table>` : '<p>Nothing is missing by the rules applied here.</p>'}
+${extra.matrix ? `<h2>Evidence matrix</h2><table><thead><tr><th>Category</th><th>Level</th><th>Why</th></tr></thead><tbody>${extra.matrix.rows.map(x => `<tr><td>${esc(x.label)}</td><td><b>${esc(x.level)}</b></td><td>${esc(x.why)}</td></tr>`).join('')}</tbody></table><p><small>${esc(extra.matrix.scoreNote)}</small></p>` : ''}
+
+<h2>What would strengthen this research?</h2>
+${extra.convince && extra.convince.length ? `<table><thead><tr><th>#</th><th>What is missing</th><th>Now</th><th>Priority</th></tr></thead><tbody>${extra.convince.map((c, i) => `<tr><td>${i + 1}</td><td>${esc(c.need)}</td><td>${esc(c.current)}</td><td>${esc(c.priority || '')}</td></tr>`).join('')}</tbody></table>` : '<p>Nothing is missing by the rules applied here.</p>'}
 
 <h2>Research protocol</h2>
 ${extra.protocol ? `<p>Protocol <code>${esc(extra.protocol.id)}</code>, SHA-256 <code>${esc(extra.protocol.hash)}</code>${extra.protocol.late ? ' — <b>frozen after research on this dataset had begun</b>' : ''}.</p>${pc ? `<table><thead><tr><th>Item</th><th>Status</th></tr></thead><tbody>${pc.rows.map(x => `<tr><td>${esc(x.label)}</td><td>${['unchanged', 'untouched', 'opened once'].includes(x.status) ? '✓' : x.status === 'late' ? '⚠' : '✗'} ${esc(x.status)}</td></tr>`).join('')}</tbody></table>` : ''}` : '<p>No protocol was frozen before this research. Nothing constrains which analyses were run before this one.</p>'}
@@ -219,6 +231,8 @@ ${extra.provenance ? `<table><tbody>${extra.provenance.rows.map(([k, v]) => `<tr
 <h2>Research degrees of freedom</h2>
 ${bud ? `<p>Known search (this browser's ledger): ${bud.known.variants.toLocaleString('en-US')} variants in ${bud.known.configs} configuration(s) on this dataset. ${bud.declared ? `Declared search multiplies this by up to ${bud.declared.multiplier.toLocaleString('en-US')} and adds ${bud.declared.extraVariants.toLocaleString('en-US')} variants (${bud.declared.lower.toLocaleString('en-US')}–${bud.declared.upper.toLocaleString('en-US')} in total).` : 'No search outside the tool was declared.'}</p>` : ''}
 ${extra.dof ? `<table><thead><tr><th>Choice</th><th>Status</th><th>Alternatives</th></tr></thead><tbody>${extra.dof.items.map(i => `<tr><td>${esc(i.label)}</td><td>${i.status}</td><td>${i.status === 'UNKNOWN' ? '?' : i.choices}</td></tr>`).join('')}</tbody></table><p>Research complexity index ${extra.dof.complexity.low}–${extra.dof.complexity.high} (${extra.dof.bits.low.toFixed(1)}–${extra.dof.bits.high.toFixed(1)} bits). ${esc(extra.dof.assumption)} Not an exact statistical quantity.</p>` : ''}
+${extra.ledger ? `<p>Search coverage — observed: ${extra.ledger.observedVariants.toLocaleString('en-US')} variants in ${extra.ledger.experiments.length} experiment(s); declared external: ${extra.ledger.declarations.length} entr${extra.ledger.declarations.length === 1 ? 'y' : 'ies'} (user-declared, not independently verified)${extra.ledger.sensitivity ? `, DSR ${pct(extra.ledger.sensitivity.upper.dsr)} if counted in full` : ''}; unknown: possible (${extra.ledger.coverage.unknown.dimensions.length} dimension(s) neither recorded nor declared). ${esc(extra.ledger.coverage.warning)}</p>` : ''}
+${extra.dof ? `<p>${esc(extra.dof.statement || '')}</p>` : ''}
 <p><b>Statistical correction only accounts for research choices that have been disclosed.</b> ${sens.breakEven.never ? 'The winner is not significant even as a single test.' : `The deflated Sharpe stays above 95% only while the total search amounts to fewer than ${Number.isFinite(sens.breakEven.n) ? '≈ ' + nf(sens.breakEven.n) : '10⁹'} independent trials.`}</p>
 
 <h2>Winner</h2><p><b>${esc(r.winner.label)}</b>${r.landscape ? `; parameter landscape: ${esc(r.landscape.cls)} (stability score ${r.landscape.score}/100).` : '.'}</p>${svgHeat(r)}
@@ -232,6 +246,9 @@ ${r.alpha ? `<p>Against the equal-weight market: beta ${f2(r.alpha.beta)}, alpha
 <h2>Transaction costs</h2>
 ${r.costModel && r.costModel.modelled ? `<p>Cost model per unit of turnover: commission ${r.costModel.commission} bps, exchange fees ${r.costModel.fees} bps, half-spread ${(r.costModel.spread / 2).toFixed(2)} bps, slippage ${r.costModel.slippage} bps, market impact ${r.costModel.impact} bps (square-root law at ${(r.costModel.participation * 100).toFixed(3)}% participation). Total ${r.costModel.total} bps.</p>` : ''}
 ${r.costs ? `<p>Gross Sharpe ${f2(r.grossSR)}; after ${r.cfg.costBps} bps per unit turnover (${f2(w.turnover)}× a year): ${f2(w.srAnn)}, a drag of ${pct(w.costDrag, 2)} a year. Approximate break-even: the Sharpe reaches zero near ${Number.isFinite(r.costs.breakEvenSharpe.at) ? r.costs.breakEvenSharpe.at.toFixed(0) + ' bps' : 'beyond 100 bps'}; significance (DSR 95%) is lost ${r.costs.breakEvenDSR.below ? 'already at zero cost' : Number.isFinite(r.costs.breakEvenDSR.at) ? 'near ' + r.costs.breakEvenDSR.at.toFixed(0) + ' bps' : 'beyond 100 bps'}.</p>${svgLines(r.costs.rows.map(x => x.bps), [{ name: 'winner Sharpe', y: r.costs.rows.map(x => x.winnerSR), color: INK }, { name: 'best at each cost', y: r.costs.rows.map(x => x.bestSR), color: MUTE, dash: true }], 640, 160, [{ y: 0, color: RED, label: '0' }])}` : '<p>Uploaded returns are taken as net of costs; they cannot be re-priced.</p>'}
+
+${r.costs && r.costs.rows[0].evidence ? `<h3>Evidence by cost level</h3><table><thead><tr><th>Cost (bps/turnover)</th><th>Sharpe</th><th>DSR</th><th>Evidence</th></tr></thead><tbody>${r.costs.rows.map(x => `<tr${x.current ? ' style="font-weight:600"' : ''}><td>${x.bps}${x.current ? ' (current)' : ''}</td><td>${f2(x.winnerSR)}</td><td>${pct(x.dsr)}</td><td>${x.evidence}</td></tr>`).join('')}</tbody></table><p><small>STRONG: DSR ≥ 95%; CONDITIONAL: 80–95%; WEAK: 50–80% with a positive Sharpe; FAILS otherwise. Computed from the actual results at each cost level.</small></p>` : ''}
+${(() => { const money = v => !v ? 'no tested capital' : v >= 1e9 ? '$' + +(v / 1e9).toFixed(1) + 'bn' : v >= 1e6 ? '$' + +(v / 1e6).toFixed(1) + 'm' : '$' + Math.round(v / 1e3) + 'k'; return r.capacity ? `<h2>Capacity (model-based estimate)</h2><p>${esc(r.capacity.note)} Net Sharpe halves near ${money(r.capacity.halfSharpeCapital)} and reaches zero near ${money(r.capacity.zeroSharpeCapital)}.</p><table><thead><tr><th>Capital</th><th>Net Sharpe</th><th>Net return/yr</th><th>Costs/yr</th><th>Impact/yr</th><th>Turnover</th><th>Max DD</th><th>Capped trades</th></tr></thead><tbody>${r.capacity.rows.map(x => `<tr${x.current ? ' style="font-weight:600"' : ''}><td>${money(x.capital)}</td><td>${f2(x.sharpe)}</td><td>${pct(x.netReturn)}</td><td>${pct(x.costPctYr, 2)}</td><td>${pct(x.impactPctYr, 2)}</td><td>${f2(x.turnover)}×</td><td>${pct(x.mdd)}</td><td>${pct(x.cappedShare, 0)}</td></tr>`).join('')}</tbody></table>` : ''; })()}
 
 <h2>Selection adjustment</h2>
 <table><thead><tr><th>Method</th><th>Adjusted p</th><th>Haircut Sharpe</th><th>Assumes</th></tr></thead><tbody>
@@ -281,6 +298,7 @@ ${rt ? `<p>${rt.counts.pass} passed, ${rt.counts.warn} warnings, ${rt.counts.fai
 <p>${r.oos ? `${r.oos.years.toFixed(1)} years: Sharpe ${f2(r.oos.srAnn)}, ${(r.oos.rankPct * 100).toFixed(0)}th percentile among variants (median ${f2(r.oos.medianSR)}), PSR ${pct(r.oos.psr0)}. Standard error of a ${r.oos.years.toFixed(1)}-year Sharpe ≈ ${f2(1 / Math.sqrt(r.oos.years))}.` : 'No out-of-sample period.'}</p>
 
 ${au && au.rows ? `<h2>Auditor checklist</h2><table><tbody>${au.rows.map(x => `<tr><th>${esc(x.label)}</th><td><b>${esc(x.status)}</b></td><td>${esc(x.why)}</td></tr>`).join('')}</tbody></table><p><b>${esc(au.verdict)}</b>: ${esc(au.why)}</p>` : ''}
+${extra.modelRisk ? `<h2>Model risk</h2><table><thead><tr><th>Item</th><th>Severity</th><th>Assumption</th><th>Here</th></tr></thead><tbody>${extra.modelRisk.rows.map(x => `<tr><td>${esc(x.label)}</td><td>${esc(x.severity)}</td><td>${esc(x.assumption)}</td><td>${esc(x.here)} ${esc(x.depends)}</td></tr>`).join('')}</tbody></table><p><b>${esc(extra.modelRisk.statement)}</b></p>` : ''}
 <h2>Limitations</h2><ul>
 <li>Only disclosed search is corrected for; undisclosed search makes every adjusted number optimistic.</li>
 <li>Annualisation assumes i.i.d. returns; the Lo-adjusted Sharpe is reported for reference only.</li>
@@ -290,11 +308,13 @@ ${au && au.rows ? `<h2>Auditor checklist</h2><table><tbody>${au.rows.map(x => `<
 <li>The research degrees-of-freedom inventory and the credibility scores are bookkeeping indices, not statistical quantities.</li>
 <li>Family-level and portfolio-level corrections cover the families and combinations this tool evaluated, not ideas tried elsewhere.</li>
 <li>Regime labels, landscape classes and red-team rules use documented but judgemental thresholds.</li>
-<li>The portfolio model ignores financing, borrow, slippage and capacity.</li>
+<li>The execution and capacity model is a model: square-root impact with stated ADV, constant liquidity, fixed financing and borrow rates. Capacity figures are model-based estimates, not observed market facts.</li>
+<li>Fundamental strategies need external fundamental data; none is generated or imputed.</li>
 ${r.cfg.source === 'synthetic' ? '<li>Data is simulated: results describe the method, not a market.</li>' : ''}</ul>
 
 <h2>Reproducibility</h2>
 <p>Experiment <code>${esc(rec.id)}</code> · result digest <code>${esc(rec.digest)}</code> · record integrity <code>${esc(rec.integrity)}</code> · software v${esc(r.version)} · methodology ${esc(r.methodology)} · seeds: market ${esc(rec.seeds.market)}, bootstrap ${esc(rec.seeds.bootstrap)}. Re-running this configuration on the same data reproduces the digest exactly.${extra.reproduced === true ? ' <b>Verified in this session.</b>' : ''}</p>
+${extra.lineage ? `<h3>Research lineage</h3><table><thead><tr><th>Stage</th><th>Status</th><th>Hash</th></tr></thead><tbody>${extra.lineage.nodes.map(n => `<tr><td>${esc(n.label)}</td><td>${esc(n.status)}</td><td><code>${esc(n.hash.slice(0, 16))}…</code></td></tr>`).join('')}</tbody></table><p><small>${esc(extra.lineage.note)}</small></p>` : ''}
 <h3>Verdict rules applied</h3>
 <table><thead><tr><th>Condition</th><th>Value</th><th>Needed</th><th>Result</th></tr></thead><tbody>${r.verdict.rules.map(x => `<tr><td>${esc(x.label)}</td><td>${esc(x.value)}</td><td>${esc(x.need)}</td><td>${x.pass === null ? 'pending' : x.pass ? 'pass' : 'fail'}</td></tr>`).join('')}</tbody></table>
 <p class="lead"><b>${esc(r.verdict.label)}.</b> ${esc(r.verdict.epistemic.text)}</p>
