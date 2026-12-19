@@ -28,7 +28,7 @@
   // ------------------------------------------------------------ costs ----
 
   /** Default cost grid in basis points per unit of turnover. */
-  const COST_LEVELS = [0, 1, 2, 5, 10, 15, 20, 30, 50, 75, 100];
+  const COST_LEVELS = [0, 1, 2, 5, 10, 15, 20, 30, 40, 50, 60, 75, 80, 100];
 
   /**
    * Re-price every variant at each cost level from its gross returns.
@@ -49,16 +49,20 @@
    */
   const COST_DEFAULTS = { commission: 1, fees: 0.3, spread: 1.4, slippage: 0.5, impactK: 0.1, dailyVolBps: 113, positionSize: 1e6, adv: 1e9 };
   function costBreakdown(model, totalBps) {
-    if (!model) return { commission: totalBps, fees: 0, spread: 0, slippage: 0, impact: 0, participation: 0, explicit: totalBps, implicit: 0, total: totalBps, modelled: false };
+    if (!model) return { commission: totalBps, fees: 0, spread: 0, slippage: 0, impact: 0, participation: 0, explicit: totalBps, implicit: 0, total: totalBps, modelled: false, carryPctYr: 0, effectiveBps: totalBps };
     const m = { ...COST_DEFAULTS, ...model };
     const participation = m.adv > 0 ? Math.min(1, m.positionSize / m.adv) : 0;
     const impact = m.impactK * m.dailyVolBps * Math.sqrt(participation);
     const explicit = m.commission + m.fees + m.spread / 2;
     const implicit = m.slippage + impact;
     const r = v => Math.round(v * 100) / 100;
-    return { commission: m.commission, fees: m.fees, spread: m.spread, slippage: m.slippage, impactK: m.impactK, dailyVolBps: m.dailyVolBps,
+    return { commission: m.commission, fees: m.fees, spread: m.spread, slippage: +m.slippage, impactK: m.impactK, dailyVolBps: m.dailyVolBps,
       positionSize: m.positionSize, adv: m.adv, participation, impact: r(impact), explicit: r(explicit), implicit: r(implicit), total: r(explicit + implicit), modelled: true };
   }
+
+  /** Evidence level at a cost level, from the deflated Sharpe (presentation of DSR, not a new statistic). */
+  const EVIDENCE_LEVELS = [['STRONG', 'DSR ≥ 95%'], ['CONDITIONAL', 'DSR 80–95%'], ['WEAK', 'DSR 50–80%, Sharpe > 0'], ['FAILS', 'DSR < 50% or Sharpe ≤ 0']];
+  function evidenceLevel(dsr, sr) { return !(sr > 0) || dsr < 0.5 ? 'FAILS' : dsr >= 0.95 ? 'STRONG' : dsr >= 0.8 ? 'CONDITIONAL' : 'WEAK'; }
 
   function costCurve(trials, nIS, ppy, c0bps, winner, nTrials, levels = COST_LEVELS) {
     if (!trials[0].turn) return null;
@@ -68,20 +72,21 @@
       const c = bps / 1e4;
       const srs = trials.map(t => {
         let s = 0, q = 0;
-        for (let i = 0; i < nIS; i++) { const v = t.ret[i] + (c0 - c) * t.turn[i]; s += v; q += v * v; }
+        for (let i = 0; i < nIS; i++) { const v = t.ret[i] + (t.costs ? t.costs[i] : c0 * t.turn[i]) - c * t.turn[i]; s += v; q += v * v; }
         const m = s / nIS, v = (q - s * s / nIS) / (nIS - 1);
         return v > 0 ? m / Math.sqrt(v) : 0;
       });
       let best = 0; srs.forEach((v, k) => { if (v > srs[best]) best = k; });
       const w = trials[winner];
       const x = new Float64Array(nIS);
-      for (let i = 0; i < nIS; i++) x[i] = w.ret[i] + (c0 - c) * w.turn[i];
+      for (let i = 0; i < nIS; i++) x[i] = w.ret[i] + (w.costs ? w.costs[i] : c0 * w.turn[i]) - c * w.turn[i];
       const m = S.moments(x);
       const mu = srs.reduce((a, b) => a + b, 0) / srs.length;
       const vc = srs.reduce((a, b) => a + (b - mu) ** 2, 0) / Math.max(1, srs.length - 1);
       const V = Math.max(vc, 1 / (nIS - 1));
       const sr = m.std > 0 ? m.mean / m.std : 0;
-      return { bps, winnerSR: sr * ann, bestSR: srs[best] * ann, bestIdx: best, dsr: S.dsrExact(sr, nIS, m.skew, m.kurt, Math.max(1, nTrials), V).dsr,
+      const dsr = S.dsrExact(sr, nIS, m.skew, m.kurt, Math.max(1, nTrials), V).dsr;
+      return { bps, winnerSR: sr * ann, bestSR: srs[best] * ann, bestIdx: best, dsr, evidence: evidenceLevel(dsr, sr),
         annCost: (() => { let to = 0; for (let i = 0; i < nIS; i++) to += w.turn[i]; return to / nIS * ppy * c; })(), current: bps === c0bps };
     });
     const cross = (key, thr) => {
@@ -390,5 +395,5 @@
     return { p: (ge + 1) / (n + 1), pCI: wilson(ge, n), percentile: 1 - ge / n, n, exceed: ge };
   }
 
-  return { COST_LEVELS, costCurve, LANDSCAPE, landscape, slices, REGIME_RULES, regimes, rolling, walkForward, nwAlpha, trialSensitivity, parametricNull, wilson, locate, COST_DEFAULTS, costBreakdown };
+  return { COST_LEVELS, costCurve, LANDSCAPE, landscape, slices, REGIME_RULES, regimes, rolling, walkForward, nwAlpha, trialSensitivity, parametricNull, wilson, locate, COST_DEFAULTS, costBreakdown, EVIDENCE_LEVELS, evidenceLevel };
 });

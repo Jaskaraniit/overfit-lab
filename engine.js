@@ -24,9 +24,9 @@
 })(typeof self !== 'undefined' ? self : this, function (S, D, V, RS) {
   'use strict';
 
-  const VERSION = '4.0.0';
+  const VERSION = '4.1.0';
   /** Methodology version: bumps whenever a statistical rule or threshold changes. */
-  const METHODOLOGY = 'M4.0';
+  const METHODOLOGY = 'M4.1';
 
   // ------------------------------------------------------------ random ----
 
@@ -217,6 +217,105 @@
       },
       label: (x, y) => `Vol ${x}d, ${y}×`,
     },
+    breakout: {
+      name: 'Donchian breakout',
+      short: 'Breakout',
+      grid(n) {
+        const xs = uniqInts(geomspace(10, 250, n));
+        const ys = linspace(0.25, 1, n).map(v => +v.toFixed(2));
+        return { xs, ys, xLabel: 'channel lookback (days)', yLabel: 'exit channel (× lookback)', valid: () => true };
+      },
+      maxLookback: g => Math.max(...g.xs) + 1,
+      // Enter long when the close makes a new x-period high (short: new low, if long/short); exit when it
+      // crosses the opposite channel of round(y·x) periods. Highs and lows use closes up to t−1 and the close at t.
+      signal(lp, P, x, y) {
+        const T = lp.length, pos = new Float64Array(T), ex = Math.max(2, Math.round(y * x));
+        const longShort = arguments[4];
+        const mx = (a, b) => { let m = -Infinity; for (let k = a; k < b; k++) if (lp[k] > m) m = lp[k]; return m; };
+        const mn = (a, b) => { let m = Infinity; for (let k = a; k < b; k++) if (lp[k] < m) m = lp[k]; return m; };
+        let p = 0;
+        for (let t = x; t < T; t++) {
+          if (p <= 0 && lp[t] >= mx(t - x, t)) p = 1;
+          else if (p >= 0 && longShort && lp[t] <= mn(t - x, t)) p = -1;
+          else if (p === 1 && lp[t] <= mn(t - ex, t)) p = 0;
+          else if (p === -1 && lp[t] >= mx(t - ex, t)) p = 0;
+          pos[t] = p;
+        }
+        return pos;
+      },
+      label: (x, y) => `Brk ${x}d, exit ${y}×`,
+    },
+    volscale: {
+      name: 'Volatility-scaled momentum',
+      short: 'Vol-scaled mom.',
+      grid(n) {
+        const xs = uniqInts(geomspace(10, 250, n));
+        const ys = linspace(0.05, 0.3, n).map(v => +v.toFixed(3));
+        return { xs, ys, xLabel: 'momentum lookback (days)', yLabel: 'target volatility (annual)', valid: () => true };
+      },
+      maxLookback: g => Math.max(...g.xs) + 60,
+      // Direction from the sign of the x-period return; size = target vol / trailing 60-day vol, capped at 1
+      // (volatility scaling never adds leverage, so gross exposure stays ≤ 1).
+      signal(lp, P, x, y, longShort, sig) {
+        const T = lp.length, pos = new Float64Array(T), tgt = y / Math.sqrt(252);
+        for (let t = x; t < T; t++) {
+          const m = lp[t] - lp[t - x], size = Math.min(1, tgt / Math.max(sig[t], 1e-6));
+          pos[t] = m > 0 ? size : (longShort ? -size : 0);
+        }
+        return pos;
+      },
+      label: (x, y) => `VolMom ${x}d, ${(y * 100).toFixed(0)}%`,
+    },
+    xsmom: {
+      name: 'Cross-sectional momentum (relative strength)',
+      short: 'X-sec momentum',
+      requires: (o, A) => A >= 3 ? null : 'needs at least three assets (it ranks assets against each other)',
+      grid(n) {
+        const xs = uniqInts(geomspace(20, 250, n));
+        const ys = linspace(0.2, 0.5, n).map(v => +v.toFixed(2));
+        return { xs, ys, xLabel: 'ranking lookback (days)', yLabel: 'fraction long / short', valid: () => true };
+      },
+      maxLookback: g => Math.max(...g.xs) + 1,
+      // Rank assets by their trailing x-period return (data to t); long the top fraction y, short the bottom
+      // fraction (long/flat: top fraction only).
+      cross(prep, x, y, o) {
+        const A = prep.length, T = prep[0].T, out = prep.map(() => new Float64Array(T)), k = Math.max(1, Math.floor(y * A));
+        for (let t = x; t < T; t++) {
+          const sc = prep.map((p, i) => [p.lp[t] - p.lp[t - x], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+          for (let r = 0; r < k; r++) out[sc[r][1]][t] = 1;
+          if (o.longShort !== false) for (let r = A - k; r < A; r++) if (out[sc[r][1]][t] === 0) out[sc[r][1]][t] = -1;
+        }
+        return out;
+      },
+      label: (x, y) => `XS ${x}d, ${Math.round(y * 100)}%`,
+    },
+    factor: {
+      name: 'External signal (fundamental / factor data)',
+      short: 'External signal',
+      requires: (o, A) => !o.signals ? 'requires an external signal file (fundamental strategies require external fundamental data)' : A < 3 ? 'needs at least three assets' : null,
+      grid(n) {
+        const xs = [1, 5, 21, 63].slice(0, Math.max(2, Math.min(4, Math.ceil(n / 3))));
+        const ys = linspace(0.2, 0.5, Math.max(2, Math.min(n, 6))).map(v => +v.toFixed(2));
+        return { xs, ys, xLabel: 'signal smoothing (periods)', yLabel: 'fraction long / short', valid: () => true };
+      },
+      maxLookback: g => Math.max(...g.xs) + 1,
+      // Rank assets by the user-supplied signal (already lagged by signalLag periods when it was aligned),
+      // averaged over x periods; missing values are excluded from the ranking that day.
+      cross(prep, x, y, o) {
+        const A = prep.length, T = prep[0].T, out = prep.map(() => new Float64Array(T)), sg = o.signals;
+        for (let t = x; t < T; t++) {
+          const sc = [];
+          for (let i = 0; i < A; i++) { let s = 0, c = 0; for (let k = t - x + 1; k <= t; k++) { const v = sg[i][k]; if (Number.isFinite(v)) { s += v; c++; } } if (c) sc.push([s / c, i]); }
+          if (sc.length < 3) continue;
+          sc.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+          const k = Math.max(1, Math.floor(y * sc.length));
+          for (let r = 0; r < k; r++) out[sc[r][1]][t] = 1;
+          if (o.longShort !== false) for (let r = sc.length - k; r < sc.length; r++) if (out[sc[r][1]][t] === 0) out[sc[r][1]][t] = -1;
+        }
+        return out;
+      },
+      label: (x, y) => `Sig ${x}p, ${Math.round(y * 100)}%`,
+    },
   };
 
   /** Precompute per-asset series used by the signals (all causal). */
@@ -240,19 +339,45 @@
     return { lp, P, Q, sig, simple, T };
   }
 
+  /** Positions of a family on a prepared universe (per-asset signals, or a cross-sectional rule). */
+  function positionsOf(fam, prep, x, y, o) {
+    return fam.cross ? fam.cross(prep, x, y, o) : prep.map(p => fam.signal(p.lp, p.P, x, y, o.longShort, p.sig, p.Q));
+  }
+
+  /** Default execution assumptions used by the capacity analysis when no model is set (documented). */
+  const EXEC_DEFAULTS = { commission: 1, fees: 0.3, spread: 1.4, slippage: 0.5, impactK: 0.1, capital: 1e7, adv: 1e9, participationLimit: 0.1,
+    positionLimit: 0.05, financingBps: 0, borrowBps: 0, cashRate: 0, borrowAvailability: 1 };
+  /** True for an execution model that is priced dynamically (v4.1): it carries a capital figure. */
+  const isDynamic = m => !!(m && Number.isFinite(+m.capital) && +m.capital > 0);
+
   /**
    * Returns of one variant on a universe of assets, net of costs.
-   * Weights at the close of t: equal (pos/A) or inverse-volatility
-   * (pos_i/sigma_i / sum_j 1/sigma_j), so gross exposure never exceeds 1.
-   * Return at t+1: sum_i w_i(t) r_i(t+1) - cost * sum_i |w_i(t) - w_i(t-1)|.
-   * Returns per-period net return, turnover and gross/net exposure from `warm`.
+   * Weights at the close of t: equal (pos/A) or inverse-volatility; gross exposure never exceeds 1.
+   * Return at t+1: Σ_i w_i(t) r_i(t+1) − costs. Two cost regimes:
+   *  - linear (no model, or a v4 model without capital): costBps × Σ|Δw|  (unchanged from v4);
+   *  - dynamic execution model (o.costModel with capital, v4.1):
+   *      per asset traded fraction Δ_i = |w_i(t) − w_i(t−1)|
+   *      linear  = (commission + fees + spread/2 + slippage)/1e4 × Δ_i
+   *      impact  = impactK × σ_i(t) × √(capital × Δ_i / ADV) × Δ_i       (square-root law, σ = trailing daily vol)
+   *      financing = financingBps/1e4/ppy × long exposure; borrow = borrowBps/1e4/ppy × short exposure
+   *      cash      = − cashRate/ppy × (1 − gross exposure)               (a credit for idle capital)
+   *    and two liquidity constraints: shorts are scaled by borrowAvailability; trades are capped at
+   *    participationLimit × ADV per period (the rest is carried to later periods: partial fills).
+   * Returns ret, turnover, exposures, per-period total cost, and summed cost components.
    */
   function variantReturns(prep, fam, x, y, o, warm) {
     const A = prep.length, T = prep[0].T;
-    const pos = prep.map(p => fam.signal(p.lp, p.P, x, y, o.longShort, p.sig, p.Q));
+    const pos = positionsOf(fam, prep, x, y, o);
     const n = T - warm;
-    const ret = new Float64Array(n), turn = new Float32Array(n), gross = new Float32Array(n), net = new Float32Array(n), herf = new Float32Array(n);
-    const cost = (o.costBps || 0) / 1e4;
+    const ret = new Float64Array(n), turn = new Float32Array(n), gross = new Float32Array(n), net = new Float32Array(n), herf = new Float32Array(n), costs = new Float32Array(n);
+    const M = isDynamic(o.costModel) ? { ...EXEC_DEFAULTS, ...o.costModel } : null;
+    const lin = M ? (+M.commission + +M.fees + M.spread / 2 + +M.slippage) / 1e4 : (o.costBps || 0) / 1e4;
+    const ppy = o.ppy || 252;
+    const avail = M ? Math.min(1, Math.max(0, M.borrowAvailability ?? 1)) : 1;
+    const maxStep = M && M.participationLimit > 0 ? M.participationLimit * M.adv / M.capital : Infinity;
+    const parts = { linear: 0, impact: 0, financing: 0, borrow: 0, cash: 0, capped: 0, trades: 0, partMax: [], posMax: 0 };
+    const det = o.detail ? { explicit: new Float64Array(n), slippage: new Float64Array(n), impact: new Float64Array(n), carry: new Float64Array(n) } : null;
+    const explicitRate = M ? (+M.commission + +M.fees + M.spread / 2) / 1e4 : 0;
     const reb = Math.max(1, (o.rebalance | 0) || 1);
     const wPrev = new Float64Array(A), wPrev2 = new Float64Array(A), w = new Float64Array(A);
     const weights = t => {
@@ -261,24 +386,39 @@
         for (let i = 0; i < A; i++) den += 1 / prep[i].sig[t];
         for (let i = 0; i < A; i++) w[i] = pos[i][t] / prep[i].sig[t] / den;
       } else for (let i = 0; i < A; i++) w[i] = pos[i][t] / A;
+      if (avail < 1) for (let i = 0; i < A; i++) if (w[i] < 0) w[i] *= avail;
     };
-    // weights decided at close of (warm-2) and (warm-1)
+    // execute toward the target weights, at most maxStep of capital per asset per period
+    const execute = () => { if (maxStep === Infinity) return; for (let i = 0; i < A; i++) { const d = w[i] - wPrev[i]; if (Math.abs(d) > maxStep) { w[i] = wPrev[i] + Math.sign(d) * maxStep; parts.capped++; } } };
     weights(warm - 2); wPrev2.set(w);
     weights(warm - 1); wPrev.set(w);
     for (let t = warm; t < T; t++) {
-      let r = 0, tc = 0, g = 0, nt = 0, h2 = 0;
+      let r = 0, tc = 0, g = 0, nt = 0, h2 = 0, cost = 0, lng = 0, sht = 0;
       for (let i = 0; i < A; i++) {
         r += wPrev[i] * prep[i].simple[t];
-        tc += Math.abs(wPrev[i] - wPrev2[i]);
-        g += Math.abs(wPrev[i]); nt += wPrev[i]; h2 += wPrev[i] * wPrev[i];
+        const d = Math.abs(wPrev[i] - wPrev2[i]);
+        tc += d; g += Math.abs(wPrev[i]); nt += wPrev[i]; h2 += wPrev[i] * wPrev[i];
+        if (wPrev[i] > 0) lng += wPrev[i]; else sht -= wPrev[i];
+        if (M && Math.abs(wPrev[i]) > parts.posMax) parts.posMax = Math.abs(wPrev[i]);
+        if (M && d > 0) {
+          const part = M.capital * d / M.adv, imp = M.impactK * prep[i].sig[t - 1] * Math.sqrt(part) * d;
+          cost += lin * d + imp; parts.linear += lin * d; parts.impact += imp; parts.trades++;
+          if (parts.partMax.length < 20000) parts.partMax.push(part);
+          if (det) { const k0 = t - warm; det.explicit[k0] += explicitRate * d; det.slippage[k0] += (lin - explicitRate) * d; det.impact[k0] += imp; }
+        }
       }
+      if (M) {
+        const fin = (M.financingBps || 0) / 1e4 / ppy * lng, bor = (M.borrowBps || 0) / 1e4 / ppy * sht, cash = (M.cashRate || 0) / ppy * Math.max(0, 1 - g);
+        cost += fin + bor - cash; parts.financing += fin; parts.borrow += bor; parts.cash += cash;
+        if (det) det.carry[t - warm] = fin + bor - cash;
+      } else cost = lin * tc;
       const k = t - warm;
-      ret[k] = r - cost * tc; turn[k] = tc; gross[k] = g; net[k] = nt; herf[k] = h2 > 0 ? (g * g) / h2 : 0;
+      ret[k] = r - cost; turn[k] = tc; gross[k] = g; net[k] = nt; herf[k] = h2 > 0 ? (g * g) / h2 : 0; costs[k] = cost;
       // Rebalance every `o.rebalance` periods (default 1): between rebalances the weights are held.
-      if (reb <= 1 || (k + 1) % reb === 0) weights(t); else w.set(wPrev);
+      if (reb <= 1 || (k + 1) % reb === 0) { weights(t); execute(); } else w.set(wPrev);
       wPrev2.set(wPrev); wPrev.set(w);
     }
-    return { ret, turn, gross, net, herf };
+    return { ret, turn, gross, net, herf, costs, parts: M ? parts : null, detail: det };
   }
 
   /**
@@ -290,6 +430,8 @@
     if (o.family === 'all') return sweepAll(universe, o);
     const fam = FAMILIES[o.family];
     if (!fam) throw new Error('Unknown strategy family: ' + o.family);
+    const why = fam.requires ? fam.requires(o, universe.length) : null;
+    if (why) throw new Error(`${fam.name} ${why}.`);
     const T = universe[0].length;
     const g = fam.grid(o.gridN);
     const warm = o.warm || fam.maxLookback(g) + 2;
@@ -310,9 +452,9 @@
    * same periods. There is no common parameter grid, so no landscape.
    */
   function sweepAll(universe, o) {
-    const warm = Math.max(...Object.keys(FAMILIES).map(k => warmUp(k, o.gridN)));
+    const warm = Math.max(...availableFamilies(o, universe.length).map(k => warmUp(k, o.gridN)));
     const trials = [];
-    for (const k of Object.keys(FAMILIES)) {
+    for (const k of availableFamilies(o, universe.length)) {
       const sw = sweep(universe, { ...o, family: k, warm });
       sw.trials.forEach(t => trials.push({ ...t, k: trials.length }));
     }
@@ -329,8 +471,11 @@
   }
 
   /** Warm-up length a family needs (so splits can be sized before simulating). */
-  function warmUp(family, gridN) {
-    if (family === 'all') return Math.max(...Object.keys(FAMILIES).map(k => warmUp(k, gridN)));
+  /** Families whose data requirements are met (e.g. ≥ 3 assets, an external signal file). */
+  function availableFamilies(o, A) { return Object.keys(FAMILIES).filter(k => !FAMILIES[k].requires || !FAMILIES[k].requires(o, A)); }
+
+  function warmUp(family, gridN, o, A) {
+    if (family === 'all') return Math.max(...(o ? availableFamilies(o, A || 1) : Object.keys(FAMILIES).filter(k => !FAMILIES[k].requires)).map(k => warmUp(k, gridN)));
     const f = FAMILIES[family]; return f.maxLookback(f.grid(gridN)) + 2;
   }
 
@@ -377,7 +522,9 @@
       for (let t = a; t < b; t++) { to += tr.turn[t]; g += tr.gross[t]; nt += tr.net[t]; if (tr.herf[t] > 0) { h += tr.herf[t]; hn++; } }
     }
     const n = b - a;
-    return { ...m, skew: mo.skew, kurt: mo.kurt, turnover: to / n * ppy, costDrag: to / n * ppy * (costBps || 0) / 1e4,
+    let cd = to / n * ppy * (costBps || 0) / 1e4;
+    if (tr.costs) { let c = 0; for (let t = a; t < b; t++) c += tr.costs[t]; cd = c / n * ppy; }
+    return { ...m, skew: mo.skew, kurt: mo.kurt, turnover: to / n * ppy, costDrag: cd,
       gross: g / n, net: nt / n, effPositions: hn ? h / hn : 0 };
   }
 
@@ -402,17 +549,52 @@
    * Build the trial set and the IS/OOS/LOCKBOX split for a config.
    * Returns { ok:false, report } on invalid data.
    */
+
+  /**
+   * Align an external signal file (wide CSV: date column + one column per asset, named like the price
+   * columns) to the price periods. The value used at the close of period k is the latest signal dated on or
+   * before that close, shifted back by `lag` periods (a reporting lag, default 1), so a signal can only act
+   * after it was published. Signals are never generated or imputed: missing values stay missing.
+   */
+  function alignSignals(text, L, names, lag) {
+    const out = { errors: [], warnings: [], info: [], signals: null, hash: S.sha256('signals:' + text) };
+    const p = D.parseCSV(text);
+    if (p.empty || p.dateCol < 0) { out.errors.push({ code: 'signals_format', msg: 'The signal file needs a date column and one column per asset.' }); return out; }
+    if (!L.dates) { out.errors.push({ code: 'signals_dates', msg: 'Signals can only be aligned to prices that have dates.' }); return out; }
+    const cols = names.map(nm => p.header.indexOf(nm));
+    const missing = names.filter((_, i) => cols[i] < 0);
+    if (missing.length) { out.errors.push({ code: 'signals_assets', msg: `No signal column for: ${missing.join(', ')}.` }); return out; }
+    const rows = p.body.map(r => [Date.parse(r[p.dateCol]), r]).filter(([d]) => Number.isFinite(d)).sort((a, b) => a[0] - b[0]);
+    if (rows.length < 2) { out.errors.push({ code: 'signals_short', msg: 'The signal file has fewer than two dated rows.' }); return out; }
+    const n = L.assets[0].logRet.length, raw = names.map(() => new Float64Array(n).fill(NaN));
+    let ptr = -1;
+    for (let k = 0; k < n; k++) {
+      const d = L.dates[k + 1];
+      while (ptr + 1 < rows.length && rows[ptr + 1][0] <= d) ptr++;
+      if (ptr < 0) continue;
+      cols.forEach((c, i) => { const v = parseFloat(rows[ptr][1][c]); raw[i][k] = Number.isFinite(v) ? v : NaN; });
+    }
+    const lg = Math.max(0, lag | 0);
+    out.signals = raw.map(a => { const b = new Float64Array(n).fill(NaN); for (let k = lg; k < n; k++) b[k] = a[k - lg]; return b; });
+    const cover = out.signals[0].filter(Number.isFinite).length / n;
+    if (cover < 0.5) out.warnings.push({ code: 'signals_coverage', msg: `Signals cover only ${(cover * 100).toFixed(0)}% of the price periods.` });
+    out.info.push({ code: 'signals', msg: `External signal aligned to ${names.length} assets with a ${lg}-period reporting lag. Signal values are user-supplied and not verified.` });
+    return out;
+  }
+
   function buildTrials(cfg) {
     const report = { errors: [], warnings: [], info: [] };
-    let trials, grid = null, family = null, ppy = 252, market = null, hash, dataset, universe = null, warm = 0, names = null, split;
+    let trials, grid = null, family = null, ppy = 252, market = null, hash, dataset, universe = null, warm = 0, names = null, split, signals = null, signalsHash = null;
     if (cfg.source === 'synthetic') {
+      const fk = FAMILIES[cfg.family], why = fk && fk.requires ? fk.requires(cfg, cfg.assets || 1) : null;
+      if (why) { report.errors.push({ code: 'family_requirements', msg: `${fk.name} ${why}.` }); return { ok: false, report, hash: syntheticKey(cfg) }; }
       ppy = 252;
-      warm = warmUp(cfg.family, cfg.gridN);
+      warm = warmUp(cfg.family, cfg.gridN, cfg, cfg.assets || 1);
       const nIS = Math.round(cfg.years * ppy), nOOS = Math.round((cfg.oosYears ?? 1) * ppy), nLock = Math.round((cfg.lockYears ?? 2) * ppy);
       const u = simulateUniverse({ days: warm + nIS + nOOS + nLock, seed: cfg.seed, vol: cfg.vol, drift: cfg.drift || 0,
         trend: cfg.trend, regimeDays: cfg.regimeDays, assets: cfg.assets || 1, corr: cfg.assetCorr, edgeFraction: cfg.edgeFraction });
       universe = u.logRets; names = u.names;
-      const sw = sweep(universe, cfg);
+      const sw = sweep(universe, { ...cfg, ppy });
       trials = sw.trials; grid = sw.grid; family = sw.family;
       market = { regimes: u.regimes.map(r => downsample(Array.from(r.slice(warm)), 600)) };
       hash = syntheticKey(cfg);
@@ -426,14 +608,23 @@
       if (L.report.errors.length) return { ok: false, report, hash };
       ppy = L.ppy;
       universe = L.assets.map(a => a.logRet); names = L.assets.map(a => a.name);
-      warm = warmUp(cfg.family, cfg.gridN);
+      if (cfg.signalsCsv) {
+        const SG = alignSignals(cfg.signalsCsv, L, names, cfg.signalLag ?? 1);
+        report.warnings.push(...SG.warnings); report.errors.push(...SG.errors); report.info.push(...SG.info);
+        if (SG.errors.length) return { ok: false, report, hash };
+        signals = SG.signals; signalsHash = SG.hash;
+      }
+      warm = warmUp(cfg.family, cfg.gridN, { ...cfg, signals }, universe.length);
       const avail = universe[0].length - warm;
       if (avail < 300) { report.errors.push({ code: 'insufficient', msg: `After the ${warm}-period warm-up only ${Math.max(avail, 0)} periods remain; at least 300 are needed for IS, OOS and lockbox.` }); return { ok: false, report, hash }; }
-      const sw = sweep(universe, cfg);
+      const fk = FAMILIES[cfg.family], why = fk && fk.requires ? fk.requires({ ...cfg, signals }, universe.length) : null;
+      if (why) { report.errors.push({ code: 'family_requirements', msg: `${fk.name} ${why}.` }); return { ok: false, report, hash }; }
+      const sw = sweep(universe, { ...cfg, ppy, signals });
       trials = sw.trials; grid = sw.grid; family = sw.family;
       const nLock = Math.round(avail * (cfg.lockFrac ?? 0.15)), nOOS = Math.round(avail * (cfg.oosFrac ?? 0.2));
       split = { nIS: avail - nLock - nOOS, nOOS, nLock };
-      dataset = { kind: 'prices', hash, rows: L.assets[0].n, assets: names, start: L.dates ? new Date(L.dates[0]).toISOString().slice(0, 10) : null, end: L.dates ? new Date(L.dates[L.dates.length - 1]).toISOString().slice(0, 10) : null, description: `Uploaded prices: ${names.join(', ')}` };
+      if (signalsHash) hash = S.sha256(hash + ':signals:' + signalsHash + ':lag' + (cfg.signalLag ?? 1));
+      dataset = { kind: 'prices', hash, signalsHash, rows: L.assets[0].n, assets: names, start: L.dates ? new Date(L.dates[0]).toISOString().slice(0, 10) : null, end: L.dates ? new Date(L.dates[L.dates.length - 1]).toISOString().slice(0, 10) : null, description: `Uploaded prices: ${names.join(', ')}` };
     } else if (cfg.source === 'variants') {
       const L = D.loadVariants(cfg.csv, { ppy: cfg.ppy || 0, todayMs: cfg.todayMs });
       Object.assign(report, L.report);
@@ -464,7 +655,7 @@
       mkt = new Float64Array(n);
       for (let t = 0; t < n; t++) { let s = 0; for (const u of universe) s += Math.expm1(u[warm + t]); mkt[t] = s / universe.length; }
     }
-    return { ok: true, report, trials, grid, family, ppy, market, hash, dataset, universe, warm, names, split, mkt };
+    return { ok: true, report, trials, grid, family, ppy, market, hash, dataset, universe, warm, names, split, mkt, signals };
   }
 
   /**
@@ -491,10 +682,10 @@
         const alt = B.universe.map(r => { const a = Float64Array.from(r); for (let t = c; t < a.length; t++) a[t] = (R() - 0.5) * 0.1; return a; }).map(prepAsset);
         for (const k of sample) {
           const t = B.trials[k], fam = FAMILIES[t.fam || cfg.family];
+          const o1 = { ...cfg, signals: B.signals }, o2 = { ...cfg, signals: B.signals ? B.signals.map(sg => { const a = Float64Array.from(sg); for (let q = c; q < a.length; q++) a[q] = R() - 0.5; return a; }) : null };
+          const P1 = positionsOf(fam, base, t.x, t.y, o1), P2 = positionsOf(fam, alt, t.x, t.y, o2);
           for (let i = 0; i < base.length; i++) {
-            const p1 = fam.signal(base[i].lp, base[i].P, t.x, t.y, cfg.longShort, base[i].sig, base[i].Q);
-            const p2 = fam.signal(alt[i].lp, alt[i].P, t.x, t.y, cfg.longShort, alt[i].sig, alt[i].Q);
-            for (let s = 0; s < c; s++) { compared++; if (p1[s] !== p2[s]) { changed++; break; } }
+            for (let s = 0; s < c; s++) { compared++; if (P1[i][s] !== P2[i][s]) { changed++; break; } }
           }
         }
       }
@@ -555,6 +746,68 @@
   /** Engine defaults applied to every configuration (shared with the UI so experiment IDs agree). */
   function normalizeConfig(cfg) {
     return { metric: 'sharpe', B: 500, block: 0, S: 14, oosYears: 1, lockYears: 2, assets: 1, assetCorr: 0.3, weighting: 'equal', ...cfg };
+  }
+
+
+  /**
+   * Cost components of one trial, per period: explicit (commission, fees, half-spread), slippage, impact and
+   * carry (financing + borrow − cash). Under the dynamic model they are recomputed exactly; under a linear
+   * cost (or a v4 static model) they are split pro rata from the per-unit-turnover rates.
+   */
+  function executionDetail(Bt, cfg, W, nIS, ppy) {
+    if (!W.turn) return null;
+    const n = W.ret.length, z = () => new Float64Array(n);
+    let per, regime, params = null;
+    if (isDynamic(cfg.costModel) && Bt.universe) {
+      const M = { ...EXEC_DEFAULTS, ...cfg.costModel };
+      per = variantReturns(Bt.universe.map(prepAsset), FAMILIES[W.fam || cfg.family], W.x, W.y, { ...cfg, ppy, signals: Bt.signals, detail: true }, Bt.warm).detail;
+      regime = 'dynamic'; params = M;
+    } else {
+      const st = cfg.costModel ? RS.costBreakdown(cfg.costModel, cfg.costBps || 0) : null;
+      const eB = st ? st.explicit : (cfg.costBps || 0), sB = st ? st.slippage : 0, iB = st ? st.impact : 0;
+      per = { explicit: z(), slippage: z(), impact: z(), carry: z() };
+      for (let i = 0; i < n; i++) { const t = W.turn[i]; per.explicit[i] = eB / 1e4 * t; per.slippage[i] = sB / 1e4 * t; per.impact[i] = iB / 1e4 * t; }
+      regime = st ? 'static' : 'linear'; params = st;
+    }
+    let to = 0; const sum = { explicit: 0, slippage: 0, impact: 0, carry: 0 };
+    for (let i = 0; i < nIS; i++) { to += W.turn[i]; for (const k in sum) sum[k] += per[k][i]; }
+    const bps = v => to > 0 ? v / to * 1e4 : 0, yr = v => v / nIS * ppy;
+    const r2 = v => Math.round(v * 100) / 100;
+    const summary = { regime, modelled: regime !== 'linear', explicit: r2(bps(sum.explicit)), slippage: r2(bps(sum.slippage)), impact: r2(bps(sum.impact)),
+      effectiveBps: r2(bps(sum.explicit + sum.slippage + sum.impact)), carryPctYr: yr(sum.carry), tradingPctYr: yr(sum.explicit + sum.slippage + sum.impact),
+      total: r2(bps(sum.explicit + sum.slippage + sum.impact)), implicit: r2(bps(sum.slippage + sum.impact)), params,
+      commission: params ? params.commission : (cfg.costBps || 0), fees: params ? params.fees : 0, spread: params ? params.spread : 0,
+      participation: regime === 'dynamic' ? null : (params && params.participation) || 0, turnover: to / nIS * ppy };
+    return { perPeriod: per, summary };
+  }
+
+  /**
+   * Capacity analysis (model-based, not observed): re-run the selected winner at increasing capital under the
+   * execution model (the user's dynamic model, or documented defaults) and report net Sharpe, costs, impact,
+   * turnover, drawdown and how often the participation and position limits bind. In-sample period only.
+   */
+  const CAPITALS = [1e5, 3e5, 1e6, 3e6, 1e7, 3e7, 1e8, 3e8, 1e9, 3e9, 1e10];
+  function capacityAnalysis(Bt, cfg, W, nIS, ppy) {
+    if (!Bt.universe || !W.turn) return null;
+    const base = isDynamic(cfg.costModel) ? { ...EXEC_DEFAULTS, ...cfg.costModel } : { ...EXEC_DEFAULTS, ...(cfg.costModel ? { commission: cfg.costModel.commission, fees: cfg.costModel.fees, spread: cfg.costModel.spread, slippage: cfg.costModel.slippage, impactK: cfg.costModel.impactK, adv: cfg.costModel.adv } : { commission: cfg.costBps || 0, fees: 0, spread: 0, slippage: 0 }) };
+    const prep = Bt.universe.map(prepAsset), fam = FAMILIES[W.fam || cfg.family];
+    const caps = [...new Set([...CAPITALS, base.capital])].sort((a, b) => a - b);
+    const rows = caps.map(C => {
+      const r = variantReturns(prep, fam, W.x, W.y, { ...cfg, ppy, signals: Bt.signals, costModel: { ...base, capital: C } }, Bt.warm);
+      const x = r.ret.subarray(0, nIS), m = S.perfMetrics(x, ppy);
+      let cost = 0, to = 0; for (let i = 0; i < nIS; i++) { cost += r.costs[i]; to += r.turn[i]; }
+      const p = r.parts;
+      return { capital: C, sharpe: m.srAnn, netReturn: m.mean * ppy, mdd: m.mdd, costPctYr: cost / nIS * ppy, turnover: to / nIS * ppy,
+        impactPctYr: p.impact / r.ret.length * ppy, participationP95: S.quantile(p.partMax.length ? p.partMax : [0], 0.95),
+        cappedShare: p.trades ? p.capped / Math.max(1, p.trades) : 0, positionShareOfADV: p.posMax * C / base.adv, current: C === base.capital };
+    });
+    const s0 = rows[0].sharpe;
+    const firstBelow = f => { const r = rows.find(q => q.sharpe <= f); return r ? r.capital : null; };
+    return { rows, assumptions: { ...base, capital: undefined }, baseCapital: base.capital, fromModel: isDynamic(cfg.costModel),
+      halfSharpeCapital: s0 > 0 ? firstBelow(s0 / 2) : null, zeroSharpeCapital: firstBelow(0),
+      participationBindsAt: (rows.find(q => q.cappedShare > 0.05) || {}).capital || null,
+      positionLimitAt: (rows.find(q => q.positionShareOfADV > base.positionLimit) || {}).capital || null,
+      note: 'Model-based estimate from the square-root impact law and the stated liquidity assumptions; not an observed live-market fact.' };
   }
 
   function analyze(cfg, onProgress) {
@@ -680,22 +933,15 @@
       const u = trials[best].ret.subarray(nIS, unseenEnd), mo = S.moments(u);
       unseen = { periods: u.length, years: u.length / ppy, srAnn: (mo.std > 0 ? mo.mean / mo.std : 0) * ann, psr0: S.psr(mo.std > 0 ? mo.mean / mo.std : 0, 0, u.length, mo.skew, mo.kurt), includesLockbox: !lockbox.sealed };
     }
-    // Gross (pre-cost) in-sample Sharpe of the winner.
-    let grossSR = b.srAnn;
-    if (trials[best].turn) {
-      const c0 = (cfg.costBps || 0) / 1e4, g = new Float64Array(nIS);
-      for (let i = 0; i < nIS; i++) g[i] = trials[best].ret[i] + c0 * trials[best].turn[i];
-      grossSR = S.sharpe(g) * ann;
-    }
-    // Execution-cost model: explicit (commission, fees, half-spread) and implicit (slippage, impact).
-    const cm = RS.costBreakdown(cfg.costModel, cfg.costBps || 0);
-    let explicitSR = b.srAnn;
-    if (trials[best].turn) {
-      const back = cm.implicit / 1e4, g = new Float64Array(nIS);
-      for (let i = 0; i < nIS; i++) g[i] = trials[best].ret[i] + back * trials[best].turn[i];
-      explicitSR = S.sharpe(g) * ann;
-    }
-    const costs = Bt.trials[0].turn ? RS.costCurve(trials, nIS, ppy, cfg.costBps || 0, best, eff.central) : null;
+    // Costs of the winner by component (v4.1): linear, v4 static model, or dynamic execution model.
+    const ex = executionDetail(Bt, cfg, trials[best], nIS, ppy);
+    const addBack = keys => { const g = new Float64Array(nIS); for (let i = 0; i < nIS; i++) { let v = trials[best].ret[i]; for (const k of keys) v += ex.perPeriod[k][i]; g[i] = v; } return S.sharpe(g) * ann; };
+    const grossSR = ex ? addBack(['explicit', 'slippage', 'impact', 'carry']) : b.srAnn;
+    const explicitSR = ex ? addBack(['slippage', 'impact', 'carry']) : b.srAnn;
+    const impactSR = ex ? addBack(['carry']) : b.srAnn;
+    const cm = ex ? ex.summary : RS.costBreakdown(null, 0);
+    const capacity = capacityAnalysis(Bt, cfg, trials[best], nIS, ppy);
+    const costs = Bt.trials[0].turn ? RS.costCurve(trials, nIS, ppy, ex ? ex.summary.effectiveBps : (cfg.costBps || 0), best, eff.central) : null;
     const land = Bt.grid ? RS.landscape(trials.map((t, k) => ({ i: t.i, j: t.j, v: isM[k].srAnn })), Bt.grid.xs.length, Bt.grid.ys.length, trials[best].i, trials[best].j) : null;
     const metricAgreement = robustness.filter(r => r.dsr >= 0.95).length / robustness.length;
     const sens = RS.trialSensitivity(b.sr, nIS, b.skew, b.kurt, varSR, { raw: N, aggressive: eff.aggressive, central: eff.central, conservative: eff.conservative, implied: impliedN });
@@ -707,8 +953,9 @@
     const inflation = hc.nullMeanMax * ann;
     const waterfall = [
       { key: 'gross', label: 'Gross Sharpe (in sample)', value: grossSR, kind: 'estimate', cause: `The winner before transaction costs, over ${(nIS / ppy).toFixed(1)} in-sample years.` },
-      { key: 'explicit', label: 'After explicit costs', value: explicitSR, kind: 'estimate', cause: Bt.trials[0].turn ? `${cm.explicit.toFixed(1)} bps per unit of turnover (commission ${cm.commission}, fees ${cm.fees}, half-spread ${(cm.spread / 2).toFixed(1)}) at ${b.turnover.toFixed(1)}× turnover a year.` : 'Uploaded returns are taken as already net of costs.' },
-      { key: 'net', label: 'After slippage & impact', value: b.srAnn, kind: 'estimate', cause: Bt.trials[0].turn ? `${cm.implicit.toFixed(1)} bps more per unit of turnover (slippage ${cm.slippage}, impact ${cm.impact.toFixed(1)} at ${(cm.participation * 100).toFixed(2)}% participation). Total ${(cfg.costBps || 0)} bps costs ${(b.costDrag * 100).toFixed(2)}% a year.` : 'Uploaded returns are taken as already net of costs.' },
+      { key: 'explicit', label: 'After explicit costs', value: explicitSR, kind: 'estimate', cause: ex ? `Commission, exchange fees and half the spread: ${cm.explicit.toFixed(2)} bps per unit of turnover at ${b.turnover.toFixed(1)}× turnover a year.` : 'Uploaded returns are taken as already net of costs.' },
+      ...(ex && cm.carryPctYr !== 0 ? [{ key: 'impact', label: 'After slippage & impact', value: impactSR, kind: 'estimate', cause: `Slippage ${cm.slippage.toFixed(2)} bps and market impact ${cm.impact.toFixed(2)} bps per unit of turnover (average over the in-sample trades).` }] : []),
+      { key: 'net', label: ex && cm.carryPctYr !== 0 ? 'After financing & borrow' : 'After slippage & impact', value: b.srAnn, kind: 'estimate', cause: !ex ? 'Uploaded returns are taken as already net of costs.' : cm.carryPctYr !== 0 ? `Financing, borrow and cash carry: ${(cm.carryPctYr * 100).toFixed(2)}% a year. All costs together: ${(b.costDrag * 100).toFixed(2)}% a year.` : `Slippage ${cm.slippage.toFixed(2)} bps and market impact ${cm.impact.toFixed(2)} bps per unit of turnover. All costs together: ${(b.costDrag * 100).toFixed(2)}% a year.` },
       { key: 'selection', label: 'Selection adjustment', value: b.srAnn - inflation, kind: 'approximation', cause: `Subtracts ${inflation.toFixed(2)}, the average amount by which the best of these ${N} variants beats its own true Sharpe when no variant has skill (bootstrap). An approximate bias correction, not an unbiased estimator.` },
       { key: 'haircut', label: 'Multiple-testing haircut', value: hc.srAdj * ann, kind: 'evidence level', cause: `The Sharpe a single pre-registered test would need to match the family-wise p-value of ${hc.pAdj.toFixed(3)} (bootstrap max-Sharpe). A level of evidence, not an expected return.` },
     ];
@@ -734,6 +981,8 @@
       metricAgreement, oosSR: oos ? oos.srAnn : null, unseen, lockbox, checks,
       pboPurged: pboCmp.designs.find(d => d.key === 'both').pbo, pboDisagree: pboCmp.disagree,
       methodsDisagree: agreement.disagree, stepP: stepm.pAdj[best],
+      costFragile: !!(costs && costs.breakEvenDSR && nEst.central.dsr >= 0.95 && (costs.breakEvenDSR.below || costs.breakEvenDSR.at < Math.max(2 * costs.currentBps, costs.currentBps + 10))),
+      declaredChanges: !!cfg.declaredChanges,
     };
     const verdict = V.decide(evidence);
 
@@ -770,7 +1019,7 @@
       series, methodology: METHODOLOGY, inflationAnn: inflation,
       pboCompare: { ...pboCmp, designs: pboCmp.designs.map(d => ({ ...d, logits: downsample(d.logits, 1500) })) },
       stepdown: { pWinner: stepm.pAdj[best], nSignificant: stepm.nSignificant, alpha: 0.05, top: stepm.order.slice(0, 10).map(j => ({ k: j, label: trials[j].label, srAnn: srIS[j] * ann, pAdj: stepm.pAdj[j] })) },
-      agreement, costModel: cm,
+      agreement, costModel: cm, capacity,
       ms: Date.now() - t0,
     };
   }
@@ -795,8 +1044,9 @@
   function nullProcess(cfg, M, seed, onProgress) {
     cfg = { metric: 'sharpe', assets: 1, assetCorr: 0.3, weighting: 'equal', oosYears: 1, lockYears: 2, ...cfg };
     if (cfg.source === 'variants') throw new Error('A research-process null needs the generating data; for uploaded variants use the bootstrap null.');
+    if (cfg.family === 'factor' || cfg.signalsCsv) throw new Error('A research-process null cannot regenerate an external signal; use the alternate universes or the bootstrap null.');
     const metric = cfg.metric;
-    let base = null, ppy = 252, nIS, warm = warmUp(cfg.family, cfg.gridN);
+    let base = null, ppy = 252, nIS, warm = warmUp(cfg.family, cfg.gridN, cfg, cfg.assets || 1);
     if (cfg.source === 'prices') {
       const L = D.loadPrices(cfg.csv, { ppy: cfg.ppy || 0, todayMs: cfg.todayMs });
       if (L.report.errors.length) throw new Error(L.report.errors[0].msg);
@@ -879,7 +1129,7 @@
     const pooledEff = S.effectiveTrialsV2(isCols, { maxN: 500 });
     const mu = srIS.reduce((a, b) => a + b, 0) / srIS.length;
     const vPool = Math.max(srIS.reduce((a, b) => a + (b - mu) ** 2, 0) / Math.max(1, srIS.length - 1), 1 / (nIS - 1));
-    const keys = Object.keys(FAMILIES);
+    const keys = availableFamilies({ ...cfg, signals: Bt.signals }, Bt.universe.length);
     const fams = [];
     keys.forEach((key, fi) => {
       if (isCancelled && isCancelled()) throw new Error('cancelled');
@@ -951,7 +1201,7 @@
     const { trials, ppy } = Bt, { nIS, nOOS } = Bt.split, ann = Math.sqrt(ppy), metric = cfg.metric;
     const isM = trials.map(t => sliceMetrics(t, 0, nIS, ppy, cfg.costBps));
     const picks = [];
-    for (const key of Object.keys(FAMILIES)) {
+    for (const key of availableFamilies({ ...cfg, signals: Bt.signals }, Bt.universe.length)) {
       const idx = trials.map((t, k) => t.fam === key ? k : -1).filter(k => k >= 0);
       let b = idx[0]; for (const k of idx) if (scoreOf(isM[k], metric) > scoreOf(isM[b], metric)) b = k;
       picks.push(b);
@@ -1256,6 +1506,6 @@
     return { tests, counts, shuffles: K, seed: subSeed(cfg.seed || 7, 4049), experimentDigestInput: { N: r.N, best: r.best } };
   }
 
-  return { VERSION, METHODOLOGY, ATTACK_METHODS, normalizeConfig, redTeam, familyComparison, portfolioAnalysis, corrClusters, syntheticKey, rng, subSeed, simulateMarket, simulateUniverse, FAMILIES, prepAsset, variantReturns, sweep, warmUp,
+  return { VERSION, METHODOLOGY, ATTACK_METHODS, EXEC_DEFAULTS, CAPITALS, isDynamic, positionsOf, availableFamilies, alignSignals, executionDetail, capacityAnalysis, normalizeConfig, redTeam, familyComparison, portfolioAnalysis, corrClusters, syntheticKey, rng, subSeed, simulateMarket, simulateUniverse, FAMILIES, prepAsset, variantReturns, sweep, warmUp,
     parseCSV, inferPeriodsPerYear, pricesFromCSV, matrixFromCSV, buildTrials, leakageChecks, analyze, nullProcess, compareToNull };
 });
