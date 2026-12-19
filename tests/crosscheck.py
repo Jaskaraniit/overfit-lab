@@ -223,4 +223,69 @@ for b in range(B3):
 p_ord = np.maximum.accumulate((cnt + 1) / (B3 + 1)); p_np = np.empty(N3); p_np[order] = p_ord
 d = float(np.max(np.abs(p_np - np.array(js3['pAdj'])))); good = d < 1e-12; ok &= good
 print(f"{'step-down p':13s} numpy vs js: max diff {d:.1e} over {N3} variants, {int(np.sum(p_np <= 0.05))} significant {'OK' if good else 'MISMATCH'}")
+
+# ------------------------------------------------------------------ v4.1 additions
+# Dynamic execution model (participation cap, linear + square-root impact, financing, borrow, cash),
+# the Donchian breakout channels (pandas rolling windows) and cross-sectional momentum ranks,
+# re-implemented independently from the documented rules.
+import pandas as pd
+js4_src = r"""
+const E = require('./engine.js');
+const lr = E.simulateUniverse({ days: 1600, seed: 31, vol: 0.2, trend: 0.1, regimeDays: 100, assets: 3, corr: 0.3 }).logRets;
+const prep = lr.map(E.prepAsset);
+const M = { commission: 1, fees: 0.3, spread: 2, slippage: 0.5, impactK: 0.15, capital: 2e8, adv: 4e8, participationLimit: 0.05, positionLimit: 0.05, financingBps: 80, borrowBps: 120, cashRate: 150, borrowAvailability: 0.7 };
+const fam = E.FAMILIES.macross, warm = 260;
+const pos = E.positionsOf(fam, prep, 20, 100, { longShort: true });
+const vr = E.variantReturns(prep, fam, 20, 100, { longShort: true, costModel: M, ppy: 252 }, warm);
+const bk = E.positionsOf(E.FAMILIES.breakout, prep, 40, 0.5, { longShort: true });
+const xs = E.positionsOf(E.FAMILIES.xsmom, prep, 63, 0.34, { longShort: true });
+console.log(JSON.stringify({ M, warm, lp: prep.map(p => Array.from(p.lp)), simple: prep.map(p => Array.from(p.simple)), sig: prep.map(p => Array.from(p.sig)),
+  pos: pos.map(p => Array.from(p)), ret: Array.from(vr.ret), capped: vr.parts.capped, bk: bk.map(p => Array.from(p)), xs: xs.map(p => Array.from(p)) }));
+"""
+j4 = json.loads(subprocess.run(['node', '-'], input=js4_src, capture_output=True, text=True, check=True, cwd=os.path.join(os.path.dirname(__file__), '..')).stdout)
+M = j4['M']; warm = j4['warm']; pos = np.array(j4['pos']); simple = np.array(j4['simple']); sig = np.array(j4['sig'])
+A4, T4 = pos.shape
+lin = (M['commission'] + M['fees'] + M['spread'] / 2 + M['slippage']) / 1e4
+max_step = M['participationLimit'] * M['adv'] / M['capital']
+def target(t):
+    w = pos[:, t] / A4
+    return np.where(w < 0, w * M['borrowAvailability'], w)
+w_prev2 = target(warm - 2); w_prev = target(warm - 1); out = []; capped = 0
+for t in range(warm, T4):
+    d = np.abs(w_prev - w_prev2)
+    r = float(np.sum(w_prev * simple[:, t]))
+    imp = M['impactK'] * sig[:, t - 1] * np.sqrt(M['capital'] * d / M['adv']) * d
+    cost = float(np.sum(lin * d + imp))
+    lng = float(np.sum(np.clip(w_prev, 0, None))); sht = float(np.sum(np.clip(-w_prev, 0, None))); g = float(np.sum(np.abs(w_prev)))
+    cost += M['financingBps'] / 1e4 / 252 * lng + M['borrowBps'] / 1e4 / 252 * sht - M['cashRate'] / 252 * max(0.0, 1 - g)
+    out.append(r - cost)
+    w = target(t); step = w - w_prev; big = np.abs(step) > max_step; capped += int(np.sum(big))
+    w = np.where(big, w_prev + np.sign(step) * max_step, w)
+    w_prev2, w_prev = w_prev, w
+d = float(np.max(np.abs(np.array(out) - np.array(j4['ret'])))); good = d < 1e-12 and capped == j4['capped']; ok &= good
+print(f"{'exec model':13s} numpy vs js: max diff {d:.1e} over {len(out)} periods, {capped} capped fills {'OK' if good else 'MISMATCH'}")
+
+lp = np.array(j4['lp']); bk = np.array(j4['bk']); x, ex = 40, max(2, round(0.5 * 40)); bad = 0
+for i in range(A4):
+    s = pd.Series(lp[i]); hi = s.shift(1).rolling(x).max().values; lo = s.shift(1).rolling(x).min().values; lo_ex = s.shift(1).rolling(ex).min().values; hi_ex = s.shift(1).rolling(ex).max().values
+    p = 0; P = np.zeros(len(s))
+    for t in range(x, len(s)):
+        if p <= 0 and lp[i, t] >= hi[t]: p = 1
+        elif p >= 0 and lp[i, t] <= lo[t]: p = -1
+        elif p == 1 and lp[i, t] <= lo_ex[t]: p = 0
+        elif p == -1 and lp[i, t] >= hi_ex[t]: p = 0
+        P[t] = p
+    bad += int(np.sum(P != bk[i]))
+good = bad == 0; ok &= good
+print(f"{'breakout':13s} pandas rolling channels vs js: {bad} differing positions {'OK' if good else 'MISMATCH'}")
+
+xsj = np.array(j4['xs']); k = max(1, int(np.floor(0.34 * A4))); bad = 0
+for t in range(63, T4):
+    sc = lp[:, t] - lp[:, t - 63]; order = sorted(range(A4), key=lambda i: (-sc[i], i)); P = np.zeros(A4)
+    for i in order[:k]: P[i] = 1
+    for i in order[A4 - k:]:
+        if P[i] == 0: P[i] = -1
+    bad += int(np.sum(P != xsj[:, t]))
+good = bad == 0; ok &= good
+print(f"{'x-sec ranks':13s} numpy ranking vs js: {bad} differing positions {'OK' if good else 'MISMATCH'}")
 raise SystemExit(0 if ok else 1)

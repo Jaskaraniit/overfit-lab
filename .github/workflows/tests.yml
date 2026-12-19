@@ -14,6 +14,8 @@ jobs:
           node-version: 20
       - name: Unit, reference and property tests
         run: node --test tests/*.test.js
+      - name: Verify the example research archive (with re-run)
+        run: node scripts/verify-archive.js examples/example-archive.zip --rerun
 
   crosscheck:
     runs-on: ubuntu-latest

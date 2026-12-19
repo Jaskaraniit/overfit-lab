@@ -89,7 +89,7 @@ test('volatility-timing family: causal (look-ahead check passes) and on the grid
 });
 test('pooled search across all families counts every family and has no landscape', () => {
   const r = E.analyze({ ...SYN, family: 'all', gridN: 5 });
-  const n = Object.keys(E.FAMILIES).reduce((a, k) => a + E.sweep(E.simulateUniverse({ days: 2500, seed: 1, vol: 0.2, trend: 0, regimeDays: 100 }).logRets, { family: k, gridN: 5 }).trials.length, 0);
+  const n = E.availableFamilies({}, 1).reduce((a, k) => a + E.sweep(E.simulateUniverse({ days: 2500, seed: 1, vol: 0.2, trend: 0, regimeDays: 100 }).logRets, { family: k, gridN: 5 }).trials.length, 0);
   assert.equal(r.N, n); assert.equal(r.landscape, null);
   assert.equal(r.checks.find(c => c.id === 'lookahead').status, 'pass');
 });
@@ -147,10 +147,10 @@ test('rolling: alpha and hit rate are computed and bounded', () => {
 });
 
 // ------------------------------------------------------------------ families & portfolio
-test('family comparison: four families, pooled N is their sum, deterministic', () => {
+test('family comparison: every available family, pooled N is their sum, deterministic', () => {
   const c = { ...SYN, gridN: 5, B: 100 };
   const a = E.familyComparison(c), b = E.familyComparison(c);
-  assert.equal(a.families.length, Object.keys(E.FAMILIES).length);
+  assert.equal(a.families.length, E.availableFamilies({}, 1).length);
   assert.equal(a.pooled.N, a.families.reduce((s, f) => s + f.N, 0));
   assert.ok(a.pooled.nEff >= Math.max(...a.families.map(f => f.nEff)) - 1e-9);
   assert.deepEqual(JSON.stringify(a.overall), JSON.stringify(b.overall));

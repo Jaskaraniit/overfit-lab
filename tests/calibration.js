@@ -48,8 +48,10 @@ const scenarios = [
   { id: 'posskew', edge: false, name: 'Positive skew, no edge: 50 lottery-like variants', cfg: s => arr(9700 + s, 50, 1, 0, 'posskew') },
   { id: 'negskew', edge: false, name: 'Negative skew, no edge: 50 short-vol-like variants', cfg: s => arr(9000 + s, 50, 1, 0, 'negskew') },
   { id: 'corr_mid', edge: false, name: 'Correlated variants, no edge: 10 clusters × 5 (ρ 0.5)', cfg: s => arr(9300 + s, 10, 5, 0.5), truthN: null },
-  { id: 'families', edge: false, name: 'Multiple strategy families, no edge: 4 families pooled', cfg: s => ({ ...base, seed: 10000 + s, trend: 0, family: 'all', gridN: 7 }) },
+  { id: 'families', edge: false, name: 'Multiple strategy families, no edge: 6 families pooled', cfg: s => ({ ...base, seed: 10000 + s, trend: 0, family: 'all', gridN: 7 }) },
   { id: 'costs_high', edge: true, name: 'High transaction costs: trend 35%/yr at 30 bps', cfg: s => ({ ...base, seed: 11000 + s, trend: 0.35, costBps: 30 }) },
+  { id: 'costs_low', edge: true, name: 'Low transaction costs: trend 35%/yr at 0 bps', cfg: s => ({ ...base, seed: 11500 + s, trend: 0.35, costBps: 0 }) },
+  { id: 'exec_capacity', edge: true, name: 'Execution model at scale: trend 35%/yr, $1bn capital, $200m ADV, impact and financing', cfg: s => ({ ...base, seed: 11800 + s, trend: 0.35, costModel: { commission: 1, fees: 0.3, spread: 2, slippage: 0.5, impactK: 0.1, capital: 1e9, adv: 2e8, participationLimit: 0.1, positionLimit: 0.05, financingBps: 100, borrowBps: 50, cashRate: 0, borrowAvailability: 1 } }) },
   { id: 'regime_edge', edge: 'decayed', name: 'Regime-dependent edge: trend 35%/yr only in the first 60% of time', cfg: s => ({ ...base, seed: 12000 + s, trend: 0.35, edgeFraction: 0.6 }) },
 ];
 const want = process.argv[4] && process.argv[4] !== 'merge' ? process.argv[4].split(',') : null;
