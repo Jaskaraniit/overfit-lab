@@ -46,6 +46,10 @@
       validation: `CSCV S=${cfg.S ?? 14} (standard, purged and embargoed); stationary bootstrap B=${cfg.B ?? 500}`,
       lockbox: syn ? `${cfg.lockYears} years, opened once` : `${Math.round((cfg.lockFrac ?? 0.15) * 100)}% of the sample, opened once`,
       evaluation: 'out-of-sample Sharpe of the in-sample winner, then one lockbox evaluation',
+      // v4.1 fields (absent in older protocols, which then report them as 'not frozen', never as deviations).
+      executionModel: up ? null : cfg.costModel ? Object.fromEntries(Object.keys(cfg.costModel).sort().map(k => [k, cfg.costModel[k]])) : 'linear',
+      purgeEmbargo: cfg.purge != null || cfg.embargo != null ? { purge: cfg.purge ?? 'default', embargo: cfg.embargo ?? 'default' } : 'defaults (⌈T^⅓⌉, ⌈1% of T⌉)',
+      signals: cfg.source === 'prices' && cfg.signalsCsv ? { lag: cfg.signalLag ?? 1 } : undefined,
     };
   }
 
@@ -65,7 +69,8 @@
   function verifyProtocol(p) { return S.sha256(canon(protocolBody(p.spec, p.hypotheses, p.criteria))) === p.hash; }
 
   const FIELD_LABELS = { dataset: 'Dataset', source: 'Data source', period: 'Sample periods', dateRange: 'Date range', universe: 'Universe', family: 'Strategy family', parameterRanges: 'Parameter ranges',
-    selectionMetric: 'Selection metric', costBps: 'Transaction costs', positions: 'Positions', portfolio: 'Portfolio construction', rebalance: 'Rebalancing', validation: 'Validation method', lockbox: 'Lockbox period', evaluation: 'Evaluation rule' };
+    selectionMetric: 'Selection metric', costBps: 'Transaction costs', positions: 'Positions', portfolio: 'Portfolio construction', rebalance: 'Rebalancing', validation: 'Validation method', lockbox: 'Lockbox period', evaluation: 'Evaluation rule',
+    executionModel: 'Execution model', purgeEmbargo: 'Purge & embargo', signals: 'External signals' };
 
   /**
    * Compare a frozen protocol with the actual research.
@@ -74,10 +79,11 @@
    */
   function compareProtocol(protocol, actualSpec, lockbox, priorExperiments) {
     const rows = Object.keys(FIELD_LABELS).map(k => {
+      if (protocol.spec[k] === undefined && actualSpec[k] === undefined) return null;
       if (protocol.spec[k] === undefined) return { field: k, label: FIELD_LABELS[k], status: 'not frozen', protocol: '(not part of this protocol)', actual: actualSpec[k] };
       const same = canon(protocol.spec[k]) === canon(actualSpec[k]);
       return { field: k, label: FIELD_LABELS[k], status: same ? 'unchanged' : 'changed', protocol: protocol.spec[k], actual: actualSpec[k] };
-    });
+    }).filter(Boolean);
     const lb = lockbox || { opens: 0 };
     rows.push({ field: 'lockbox', label: 'Lockbox', status: lb.opens === 0 ? 'untouched' : lb.opens === 1 && !lb.openedByOther ? 'opened once' : 'reused',
       protocol: 'sealed until final evaluation', actual: lb.opens === 0 ? 'sealed' : `opened ${lb.opens} time${lb.opens > 1 ? 's' : ''}${lb.openedByOther ? ' (by a different configuration)' : ''}` });

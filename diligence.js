@@ -147,7 +147,7 @@
 
   function cfgValue(cfg, key) {
     switch (key) {
-      case 'family': return cfg.family === 'all' ? ['macross', 'tsmom', 'meanrev', 'voltiming'] : [cfg.family || 'uploaded'];
+      case 'family': return cfg.family === 'all' ? ['macross', 'tsmom', 'meanrev', 'voltiming', 'breakout', 'volscale', ...((cfg.assets || 1) >= 3 ? ['xsmom'] : []), ...((cfg.assets || 1) >= 3 && (cfg.signalsCsv || cfg.signals) ? ['factor'] : [])] : [cfg.family || 'uploaded'];
       case 'gridN': return [cfg.gridN ?? 'uploaded'];
       case 'period': return [cfg.source === 'synthetic' ? cfg.years : 'share:' + (1 - (cfg.oosFrac ?? 0.2) - (cfg.lockFrac ?? 0.15)).toFixed(2)];
       case 'rebalance': return [cfg.rebalance || 1];
@@ -162,41 +162,104 @@
   }
 
   /**
-   * ctx: { cfg (current), N (variants this run), experiments: [{cfg, datasetKey}] on this dataset (incl. current),
-   *        allDatasets: number of distinct datasets in the ledger, declared: {key: count} | null }
+   * Turn declarations into extra alternatives per item, never double counting observed ones.
+   * - v4.1 list entries {key, extra, note, at}: `extra` alternatives tried OUTSIDE this tool, taken as stated.
+   * - v3/v4 object {key: total}: the total number of alternatives considered, so extra = max(0, total − observed).
+   */
+  const DECL_ALIAS = { thresholds: 'ranges', extraVariants: 'combinations' };
+  function migrateDeclared(obj) {
+    if (!obj || Array.isArray(obj)) return obj || [];
+    return Object.keys(obj).sort().filter(k => Number.isFinite(+obj[k])).map(k => ({ key: DECL_ALIAS[k] || k, total: k === 'extraVariants' ? null : Math.max(1, Math.round(+obj[k])),
+      extra: k === 'extraVariants' ? Math.max(0, Math.round(+obj[k])) : null, note: 'Migrated from the v4 search budget (total alternatives considered).', at: null, source: 'v4' }));
+  }
+
+  /**
+   * ctx: { cfg (current), N (variants this run), experiments: [{cfg, id}] on this dataset (incl. current),
+   *        allDatasets: number of distinct datasets in the ledger,
+   *        declarations: [{key, extra, note, at}] (v4.1) and/or declared: {key: total} (v3/v4, migrated) }
+   * Observed, declared and unknown choices are kept apart. `choices` = observed (or 1) + declared extra.
    */
   function degreesOfFreedom(ctx) {
-    const exps = ctx.experiments && ctx.experiments.length ? ctx.experiments : [{ cfg: ctx.cfg }];
-    const declared = ctx.declared || null;
-    const declMap = declared ? {
-      families: declared.families, ranges: declared.thresholds, lookbacks: declared.lookbacks, universes: declared.universes,
-      rebalance: declared.rebalance, costs: declared.costs, metrics: declared.metrics, reopt: declared.reopt,
-      periods: declared.periods, portfolio: declared.portfolio, weighting: declared.weighting, validation: declared.validation, oos: declared.oos,
-      combinations: declared.extraVariants ? null : null,
-    } : {};
+    const seen = new Set();
+    const exps = (ctx.experiments && ctx.experiments.length ? ctx.experiments : [{ cfg: ctx.cfg }]).filter(e => !e.id || (seen.has(e.id) ? false : (seen.add(e.id), true)));
+    const decl = [...migrateDeclared(ctx.declared), ...(Array.isArray(ctx.declarations) ? ctx.declarations : [])];
     const items = DOF_ITEMS.map(([key, label, cfgKey]) => {
       let observed = null;
       if (key === 'combinations') observed = ctx.N || null;
       else if (key === 'universes') observed = Math.max(1, ctx.allDatasets || 1);
       else if (cfgKey) { const set = new Set(); for (const e of exps) for (const v of cfgValue(e.cfg || {}, cfgKey)) set.add(JSON.stringify(v)); observed = set.size; }
-      const d = declMap[key];
-      const dec = d !== undefined && d !== null && d !== '' && Number.isFinite(+d) && +d >= 1 ? Math.round(+d) : null;
+      const mine = decl.filter(d => d.key === key);
+      let extra = 0;
+      for (const d of mine) extra += d.extra != null ? Math.max(0, Math.round(+d.extra) || 0) : Math.max(0, (d.total || 1) - (key === 'combinations' ? (d.total || 1) : (observed || 1)));
+      const hasDecl = mine.length > 0;
       const visible = observed !== null;
-      const status = dec !== null ? 'DECLARED' : visible ? 'OBSERVED' : 'UNKNOWN';
-      const choices = Math.max(1, observed || 1, dec || 1);
-      return { key, label, observed, declared: dec, status, choices,
-        note: key === 'combinations' ? 'Counted directly as N in every correction.'
+      const status = visible && hasDecl && extra > 0 ? 'OBSERVED + DECLARED' : visible ? 'OBSERVED' : hasDecl ? 'DECLARED' : 'UNKNOWN';
+      const choices = key === 'combinations' ? Math.max(1, observed || 1) : Math.max(1, observed || 1) + extra;
+      return { key, label, observed, declared: hasDecl ? extra : null, declarations: mine.length, status, choices,
+        note: key === 'combinations' ? 'Counted directly as N in every correction; variants tested elsewhere are declared separately.'
           : key === 'universes' ? 'Distinct datasets in your ledger; data looked at outside this tool is unknown unless declared.'
-          : visible ? 'Distinct settings recorded on this dataset in this browser.' : 'This tool cannot observe it; declare it in the search budget.' };
+          : visible ? 'Distinct settings recorded on this dataset in this browser.' : hasDecl ? 'User-declared, not independently verified.' : 'This tool cannot observe it; declare it in the search ledger.' };
     });
-    const bitsOf = (assumeUnknown) => items.reduce((a, it) => a + (it.key === 'combinations' ? 0 : Math.log2(it.status === 'UNKNOWN' ? assumeUnknown : it.choices)), 0);
-    const lowBits = bitsOf(1), highBits = bitsOf(UNKNOWN_CHOICES);
+    const extraVariants = items.find(i => i.key === 'combinations').declared || 0;
+    const sum = (f) => items.reduce((a, it) => a + (it.key === 'combinations' ? 0 : f(it)), 0);
+    const obsBits = sum(it => Math.log2(Math.max(1, it.observed || 1)));
+    const declBits = sum(it => it.status === 'UNKNOWN' ? 0 : Math.log2(it.choices) - Math.log2(Math.max(1, it.observed || 1)));
+    const unkBits = sum(it => it.status === 'UNKNOWN' ? Math.log2(UNKNOWN_CHOICES) : 0);
+    const lowBits = obsBits + declBits, highBits = lowBits + unkBits;
     const idx = b => Math.round(100 * (1 - Math.exp(-b / 10)));
     const unknown = items.filter(i => i.status === 'UNKNOWN').length;
-    return { items, unknown, unknownShare: unknown / items.length, bits: { low: lowBits, high: highBits }, complexity: { low: idx(lowBits), high: idx(highBits) },
+    return { items, unknown, unknownShare: unknown / items.length, extraVariants,
+      bits: { low: lowBits, high: highBits, observed: obsBits, declared: declBits, unknownMax: unkBits },
+      complexity: { low: idx(lowBits), high: idx(highBits), observed: idx(obsBits) },
       implicitTrials: { low: Math.round((ctx.N || 1) * Math.pow(2, lowBits)), high: Math.round((ctx.N || 1) * Math.pow(2, highBits)) },
+      statement: COMPLEXITY_STATEMENT,
       assumption: `Unknown items are counted as 1 choice for the lower bound and ${UNKNOWN_CHOICES} for the upper bound. Choices are treated as if crossed with one another, which overstates the search when they were not.`,
-      formula: 'bits = Σ log₂(choices) over every item except the parameter combinations (already in N); complexity = 100 × (1 − e^(−bits/10)).' };
+      formula: 'bits = Σ log₂(choices) over every item except the parameter combinations (already in N), split into observed, declared and unknown parts; complexity = 100 × (1 − e^(−bits/10)).' };
+  }
+  const COMPLEXITY_STATEMENT = 'This is a diagnostic bookkeeping measure, not a statistical quantity and not an estimate of the true number of independent trials.';
+
+  // ------------------------------------------------------ search ledger ----
+
+  const COVERAGE_WARNING = 'Multiple-testing corrections only account for search that can be reconstructed or credibly disclosed.';
+  const DECLARED_LABEL = 'User-declared, not independently verified.';
+  const stable = v => v === null || typeof v !== 'object' ? JSON.stringify(v) : Array.isArray(v) ? '[' + v.map(stable).join(',') + ']'
+    : '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+
+  /**
+   * The research search ledger. ctx as degreesOfFreedom plus experiments [{id, cfg, N, at, datasetKey}] and
+   * r (the current analysis, for the declared-search DSR sensitivity). Experiments are de-duplicated by ID,
+   * so re-running or re-importing the same experiment never inflates the observed search.
+   * Declared search is reported only as a sensitivity: it never enters the main corrections.
+   */
+  function searchLedger(ctx) {
+    const seen = new Map();
+    for (const e of ctx.experiments || []) if (e && e.id && !seen.has(e.id)) seen.set(e.id, e);
+    const exps = [...seen.values()].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')) || String(a.id).localeCompare(String(b.id)));
+    const dof = degreesOfFreedom({ ...ctx, experiments: exps.length ? exps : ctx.experiments });
+    const observedVariants = Math.max(ctx.N || 0, exps.reduce((a, e) => a + (e.N || 0), 0));
+    const decl = [...migrateDeclared(ctx.declared), ...(Array.isArray(ctx.declarations) ? ctx.declarations : [])];
+    const mult = dof.items.reduce((a, it) => it.key === 'combinations' || it.status === 'UNKNOWN' ? a : a * it.choices / Math.max(1, it.observed || 1), 1);
+    const declaredLower = observedVariants + dof.extraVariants, declaredUpper = Math.round(observedVariants * mult) + dof.extraVariants;
+    let sensitivity = null;
+    const r = ctx.r;
+    if (r && r.winner && r.variance && decl.length) {
+      const ratio = r.N > 0 ? r.eff.central / r.N : 1, w = r.winner.is, v = r.variance.used / r.ppy;
+      const at = n => S.dsrExact(w.sr, r.T, w.skew, w.kurt, Math.max(1, n * ratio), v).dsr;
+      sensitivity = { observed: { n: r.N, dsr: r.dsr.central.dsr }, lower: { n: declaredLower, dsr: at(declaredLower) }, upper: { n: declaredUpper, dsr: at(declaredUpper) },
+        changes: (r.dsr.central.dsr >= 0.95) !== (at(declaredUpper) >= 0.95) };
+    }
+    const dims = k => dof.items.filter(i => i.status.includes(k)).map(i => i.key);
+    const coverage = {
+      observed: { label: 'Observed', variants: observedVariants, experiments: exps.length, dimensions: dims('OBSERVED') },
+      declared: { label: 'Declared external', variants: dof.extraVariants, multiplier: mult, dimensions: dims('DECLARED'), entries: decl.length, note: DECLARED_LABEL },
+      unknown: { label: 'Unknown', value: 'Possible', dimensions: dims('UNKNOWN'), note: 'Search that was neither recorded nor declared cannot be counted. No probability is assigned to it.' },
+      warning: COVERAGE_WARNING,
+    };
+    const exportObj = { schema: 'overfit-lab/search-ledger@1', experiments: exps.map(e => ({ id: e.id, at: e.at || null, datasetKey: e.datasetKey || null, N: e.N || null, cfg: e.cfg })),
+      declarations: decl.map(d => ({ key: d.key, extra: d.extra ?? null, total: d.total ?? null, note: d.note || '', at: d.at || null, source: d.source || 'user', verified: false })),
+      dimensions: dof.items.map(i => ({ key: i.key, status: i.status, observed: i.observed, declared: i.declared })), observedVariants, declaredRange: [declaredLower, declaredUpper] };
+    return { dof, coverage, experiments: exps, declarations: decl, observedVariants, declaredRange: { lower: declaredLower, upper: declaredUpper, multiplier: mult }, sensitivity,
+      json: stable(exportObj), exportObj };
   }
 
   // --------------------------------------------------------- provenance ----
@@ -275,6 +338,15 @@
     if (ctx.reproduced !== true) add('repro', 'Reproduce the experiment exactly (digest match)', ctx.reproduced === false ? 'mismatch' : 'not yet verified', 'An unreproducible result is not evidence.');
     const failed = r.checks.filter(c => c.status === 'fail');
     if (failed.length) add('checks', 'Fix the failed data / leakage checks', failed.map(c => c.title).join('; '), 'No statistical claim is valid until these pass.');
+    // v4.1 additions: execution realism, capacity, declared search, portable archive.
+    if (r.costModel && r.costModel.regime === 'linear' && r.costs) add('cost_model', 'Specify a full execution model (spread, slippage, impact, financing, borrow) instead of one linear cost', `${(r.cfg.costBps || 0)} bps per unit of turnover`, 'A single number hides how costs scale with size and volatility.');
+    const cap = r.capacity;
+    if (cap && cap.zeroSharpeCapital && cap.zeroSharpeCapital <= 10 * cap.baseCapital) add('capacity', `Show that the edge survives at the intended capital: modelled net Sharpe reaches zero near ${money(cap.zeroSharpeCapital)}`, `capital ${money(cap.baseCapital)}`, 'Within an order of magnitude of the intended size, market impact can erase the edge (model-based estimate).');
+    if (ctx.ledger && ctx.ledger.sensitivity && ctx.ledger.sensitivity.changes) add('declared', 'A result that stays significant when the declared external search is counted', `DSR ${pct(ctx.ledger.sensitivity.upper.dsr)} at N = ${ctx.ledger.sensitivity.upper.n.toLocaleString()}`, 'The search you disclosed is large enough to change the conclusion.');
+    if (ctx.archive !== 'VERIFIED') add('archive', 'Export the portable research archive and have an independent reviewer verify it', ctx.archive === 'FAILED' ? 'archive verification FAILED' : 'not verified', 'Integrity that only the author can check is not independent evidence.');
+    const PRI = ['checks', 'methods', 'dsr', 'declared', 'oos', 'pbo', 'costs', 'capacity', 'lockbox', 'redteam', 'stability', 'oos_level', 'protocol', 'disclosure', 'cost_model', 'repro', 'archive'];
+    out.sort((a, b) => PRI.indexOf(a.key) - PRI.indexOf(b.key));
+    out.forEach((x, i) => { x.n = i + 1; x.priority = i < 3 ? 'high' : i < 7 ? 'medium' : 'low'; });
     return out;
   }
 
@@ -355,5 +427,116 @@
     ];
   }
 
-  return { SCORES, SCORE_RULES, SCORE_LABELS, scores, explainChange, UNKNOWN_CHOICES, DOF_ITEMS, degreesOfFreedom, provenance, convince, credibility, auditChecklist, pipeline };
+  // ----------------------------------------------------- evidence matrix ----
+
+  const MATRIX_LEVELS = ['STRONG', 'MODERATE', 'WEAK', 'UNKNOWN'];
+  const SCORE_NOTE = 'Diagnostic score — not a probability and not a statistical quantity.';
+  /** Nine evidence categories, each STRONG / MODERATE / WEAK / UNKNOWN with the rule that produced it. */
+  function evidenceMatrix(r, ctx = {}) {
+    const sc = ctx.scores || scores(r, ctx), out = [];
+    const add = (key, label, level, why, rule) => out.push({ key, label, level, why, rule });
+    const band = (v, s, m) => v >= s ? 'STRONG' : v >= m ? 'MODERATE' : 'WEAK';
+    add('data', 'Data integrity', band(sc.integrity, 90, 60), `Data-integrity score ${sc.integrity}/100.`, 'STRONG ≥ 90, MODERATE ≥ 60, else WEAK.');
+    add('selection', 'Selection robustness', band(sc.robustness, 70, 50), `Selection-robustness score ${sc.robustness}/100.`, 'STRONG ≥ 70, MODERATE ≥ 50, else WEAK.');
+    const u = r.unseen;
+    add('oos', 'Out-of-sample evidence', !u ? 'UNKNOWN' : u.psr0 >= 0.95 ? 'STRONG' : u.psr0 >= 0.8 ? 'MODERATE' : 'WEAK', u ? `PSR(0) ${pct(u.psr0)} over ${u.years.toFixed(1)} unseen years.` : 'No unseen data evaluated.', 'PSR(0) of the winner on unseen data: STRONG ≥ 95%, MODERATE ≥ 80%.');
+    const L = r.landscape;
+    add('stability', 'Parameter stability', !L ? 'UNKNOWN' : L.cls === 'stable plateau' ? 'STRONG' : L.cls.startsWith('moderate') ? 'MODERATE' : 'WEAK', L ? `${L.cls} (score ${L.score}).` : 'No parameter grid (uploaded variants).', 'Landscape class of the winner\'s neighbourhood.');
+    let cost = 'UNKNOWN', cwhy = 'Uploaded returns are taken as net of costs; cost robustness cannot be tested.';
+    if (r.costs && r.costs.rows) {
+      const c0 = r.costs.currentBps || 0, lvl = bps => { const row = r.costs.rows.reduce((a, x) => x.bps <= bps ? x : a, r.costs.rows[0]); return row.evidence; };
+      const at1 = lvl(c0), at2 = lvl(Math.max(2 * c0, c0 + 10));
+      cost = at2 === 'STRONG' ? 'STRONG' : at1 === 'STRONG' || at1 === 'CONDITIONAL' ? 'MODERATE' : 'WEAK';
+      cwhy = `Evidence ${at1} at the assumed ${c0.toFixed(1)} bps and ${at2} at ${Math.max(2 * c0, c0 + 10).toFixed(1)} bps.`;
+    }
+    add('costs', 'Cost robustness', cost, cwhy, 'STRONG if still STRONG at twice the cost (or +10 bps); MODERATE if at least CONDITIONAL at the assumed cost.');
+    const dof = ctx.dof, prot = ctx.protocol, devs = prot && prot.deviations ? prot.deviations.length : 0;
+    add('disclosure', 'Research disclosure', devs ? 'WEAK' : prot && !prot.late && dof && !dof.unknown ? 'STRONG' : prot || (dof && dof.unknown <= 3) ? 'MODERATE' : 'WEAK',
+      `${prot ? (prot.late ? 'Protocol frozen late' : 'Protocol frozen first') : 'No protocol'}${devs ? `, ${devs} deviation(s)` : ''}; ${dof ? dof.unknown : '?'} degrees of freedom unknown.`, 'STRONG: frozen protocol, no deviations, nothing unknown.');
+    add('repro', 'Reproducibility', ctx.reproduced === true ? (ctx.archive === 'FAILED' ? 'WEAK' : 'STRONG') : ctx.reproduced === false ? 'WEAK' : 'UNKNOWN',
+      ctx.reproduced === true ? 'An exact re-run reproduced the digest.' : ctx.reproduced === false ? 'A re-run produced a different digest.' : 'Not yet verified.', 'Exact digest match on re-run (and archive verification, when imported).');
+    const lb = r.lockbox, lck = r.checks.find(c => c.id === 'lockbox_state');
+    add('lockbox', 'Lockbox integrity', !lb || lb.periods === 0 ? 'UNKNOWN' : lck && lck.status === 'fail' ? 'WEAK' : lb.sealed ? 'UNKNOWN' : 'STRONG',
+      !lb ? 'No lockbox.' : lb.sealed ? 'Sealed: discipline intact, final test not yet run.' : lck && lck.status === 'fail' ? lck.detail : 'Opened once after the research, with no research afterwards.', 'Opened exactly once, after the research was final.');
+    const ag = r.agreement;
+    add('agreement', 'Statistical agreement', !ag ? 'UNKNOWN' : ag.disagree ? 'MODERATE' : ag.rows.every(x => x.sig) ? 'STRONG' : 'WEAK',
+      ag ? `${ag.rows.filter(x => x.sig).length} of ${ag.rows.length} methods significant (${ag.state}).` : '—', 'STRONG: every multiple-testing method significant; MODERATE: they disagree; WEAK: none significant.');
+    const n = k => out.filter(x => x.level === k).length;
+    return { rows: out, counts: { STRONG: n('STRONG'), MODERATE: n('MODERATE'), WEAK: n('WEAK'), UNKNOWN: n('UNKNOWN') }, scoreNote: SCORE_NOTE };
+  }
+
+  // ----------------------------------------------------------- lineage ----
+
+  /**
+   * Research lineage: DATASET → … → FINAL VERDICT. Each node records its inputs, outputs, configuration,
+   * the responsible calculation and a hash chained to its parent: hash = SHA-256(parent hash + canonical node).
+   * Timestamps are recorded but excluded from hashes, so replaying the same experiment reproduces every hash.
+   */
+  function lineage(r, ctx = {}) {
+    const f = v => Number.isFinite(v) ? +v.toFixed(6) : v ?? null;
+    const prot = ctx.protocol, rt = ctx.redTeam, vd = ctx.verdict, cfg = r.cfg || {};
+    const both = r.pboCompare ? r.pboCompare.designs.find(d => d.key === 'both') : null;
+    const nodes = [
+      { key: 'dataset', label: 'Dataset', calc: 'engine.buildTrials → data.validate', status: r.checks.find(c => c.id === 'data').status,
+        inputs: { source: r.dataset.kind, rows: r.dataset.rows }, outputs: { datasetHash: r.datasetHash || r.dataset.hash, warnings: (r.report.warnings || []).length, errors: (r.report.errors || []).length },
+        config: { seed: cfg.seed ?? null, signalsHash: r.dataset.signalsHash || null }, at: ctx.loadedAt || null },
+      { key: 'protocol', label: 'Protocol', calc: 'protocol.freeze / protocol.compare', status: prot ? (prot.deviations && prot.deviations.length ? 'fail' : prot.late ? 'warn' : 'pass') : 'warn',
+        inputs: { frozen: !!prot }, outputs: { id: prot ? prot.id || null : null, hash: prot ? prot.hash || null : null, deviations: prot && prot.deviations ? prot.deviations.length : 0, late: prot ? !!prot.late : null }, config: {}, at: prot ? prot.frozenAt || null : null },
+      { key: 'search', label: 'Search space', calc: 'engine.sweep / diligence.searchLedger', status: ctx.dof && ctx.dof.unknown ? 'warn' : 'pass',
+        inputs: { family: r.family, gridN: cfg.gridN ?? null }, outputs: { variants: r.N, unknownDimensions: ctx.dof ? ctx.dof.unknown : null, declaredEntries: ctx.ledger ? ctx.ledger.declarations.length : 0 },
+        config: { metric: r.metric, rebalance: cfg.rebalance ?? 1, costBps: cfg.costBps ?? 0, longShort: cfg.longShort !== false }, at: ctx.at || null },
+      { key: 'variants', label: 'Variants', calc: 'stats.effectiveTrialsV2', status: 'info',
+        inputs: { N: r.N }, outputs: { effAggressive: f(r.eff.aggressive), effCentral: f(r.eff.central), effConservative: f(r.eff.conservative) }, config: {}, at: ctx.at || null },
+      { key: 'winner', label: 'Winner', calc: 'engine.analyze (in-sample ranking)', status: 'info',
+        inputs: { metric: r.metric, nIS: r.split.nIS }, outputs: { label: r.winner.label, srAnn: f(r.winner.is.srAnn), naivePSR: f(r.psr0) }, config: {}, at: ctx.at || null },
+      { key: 'correction', label: 'Selection correction', calc: 'stats.dsrExact, realityCheckSPA, stepdownBootstrap, bootstrapHaircut', status: r.dsr.central.dsr >= 0.95 && !(r.agreement && r.agreement.disagree) ? 'pass' : r.dsr.central.dsr >= 0.5 ? 'warn' : 'fail',
+        inputs: { effCentral: f(r.eff.central), B: r.bootstrap.B, block: r.bootstrap.block, seed: r.bootstrap.seed }, outputs: { dsr: f(r.dsr.central.dsr), rc: f(r.rc.p), spa: f(r.spa.pConsistent), stepdown: f(r.stepdown ? r.stepdown.pWinner : null), agreement: r.agreement ? r.agreement.state : null }, config: {}, at: ctx.at || null },
+      { key: 'robustness', label: 'Robustness', calc: 'stats.cscv, pboComparison, research.landscape', status: both ? (both.pbo < 0.4 && !r.pboCompare.disagree ? 'pass' : both.pbo < 0.5 ? 'warn' : 'fail') : 'warn',
+        inputs: { S: r.cscv.S, purge: r.pboCompare ? r.pboCompare.purge : null, embargo: r.pboCompare ? r.pboCompare.embargo : null }, outputs: { pbo: f(r.cscv.pbo), pboPurgedEmbargoed: both ? f(both.pbo) : null, landscape: r.landscape ? r.landscape.cls : null, metricAgreement: f(r.metricAgreement) }, config: {}, at: ctx.at || null },
+      { key: 'redteam', label: 'Red team', calc: 'engine.redTeam', status: rt ? (rt.counts.fail ? 'fail' : rt.counts.warn ? 'warn' : 'pass') : 'pending',
+        inputs: { attacks: rt ? rt.tests.length : 0 }, outputs: rt ? { pass: rt.counts.pass, warn: rt.counts.warn, fail: rt.counts.fail } : { run: false }, config: {}, at: rt ? rt.at || null : null },
+      { key: 'lockbox', label: 'Lockbox', calc: 'engine.analyze (lockbox slice) / lockbox confirmation', status: r.lockbox.sealed ? 'pending' : r.lockbox.srAnn > 0 ? 'pass' : 'fail',
+        inputs: { periods: r.split.nLock }, outputs: { sealed: r.lockbox.sealed, dataHash: r.lockbox.preview ? r.lockbox.preview.dataHash : null, srAnn: r.lockbox.sealed ? null : f(r.lockbox.srAnn) }, config: {}, at: ctx.lockboxAt || null },
+      { key: 'oos', label: 'Out-of-sample', calc: 'stats.psr on unseen data', status: r.oos ? (r.unseen && r.unseen.psr0 >= 0.95 ? 'pass' : r.oos.srAnn > 0 ? 'warn' : 'fail') : 'fail',
+        inputs: { nOOS: r.split.nOOS }, outputs: { srAnn: r.oos ? f(r.oos.srAnn) : null, unseenPSR: r.unseen ? f(r.unseen.psr0) : null, years: r.unseen ? f(r.unseen.years) : null }, config: {}, at: ctx.at || null },
+      { key: 'verdict', label: 'Final verdict', calc: 'verdict.evaluate', status: vd ? (vd.epistemic.key === 'skill' ? 'pass' : vd.epistemic.key === 'against' ? 'fail' : 'warn') : 'pending',
+        inputs: { rules: vd && vd.rules ? vd.rules.length : null }, outputs: { state: vd ? vd.epistemic.key : null, epistemic: vd ? vd.epistemic.label : null, label: vd ? vd.label : null, confidence: vd ? (vd.confidence && vd.confidence.level) || vd.confidence || null : null }, config: { methodology: r.methodology, version: r.version }, at: ctx.at || null },
+    ];
+    let prev = '';
+    for (const n of nodes) {
+      const { at, ...hashed } = n;
+      n.parentHash = prev || null;
+      n.hash = S.sha256(prev + stable(hashed));
+      prev = n.hash;
+    }
+    return { nodes, rootHash: nodes[0].hash, finalHash: prev, note: 'Each node hash = SHA-256(parent hash + canonical node content, timestamps excluded). Changing any upstream input changes every hash below it.' };
+  }
+
+  // -------------------------------------------------------- model risk ----
+
+  const money = v => !v ? 'no tested capital' : v >= 1e9 ? '$' + +(v / 1e9).toFixed(1) + 'bn' : v >= 1e6 ? '$' + +(v / 1e6).toFixed(1) + 'm' : '$' + Math.round(v / 1e3) + 'k';
+  const MODEL_RISK_STATEMENT = 'The framework evaluates research credibility. It cannot guarantee future profitability or eliminate model risk.';
+  /** Eight model-risk items with the assumption, what is computed here, and how badly the result depends on it. */
+  function modelRisk(r, ctx = {}) {
+    const out = [], add = (key, label, severity, assumption, here, depends) => out.push({ key, label, severity, assumption, here, depends });
+    const e = r.eff, lo = r.dsr.aggressive.dsr, hi = r.dsr.conservative.dsr;
+    add('dependence', 'Return dependence', r.bootstrap.block > 5 ? 'medium' : 'low', 'Returns are weakly dependent; the stationary bootstrap with mean block length ⌈T^⅓⌉ captures it.', `Block length ${r.bootstrap.block}, B = ${r.bootstrap.B}.`, 'Long memory or regime persistence beyond the block length makes bootstrap p-values too small.');
+    add('trials', 'Effective number of trials', (lo >= 0.95) !== (hi >= 0.95) ? 'high' : 'low', 'Correlated variants are equivalent to fewer independent trials; three estimators bracket it.', `N_eff ${e.aggressive.toFixed(1)}–${e.conservative.toFixed(1)}; DSR ${pct(hi)}–${pct(lo)}.`, (lo >= 0.95) !== (hi >= 0.95) ? 'The significance conclusion changes within the bracket.' : 'The conclusion is the same across the bracket.');
+    const cm = r.costModel || {};
+    add('costs', 'Transaction costs', !r.costs ? 'medium' : r.costs.breakEvenDSR && (r.costs.breakEvenDSR.below || r.costs.breakEvenDSR.at < 2 * (r.costs.currentBps || 0) + 5) ? 'high' : 'low', cm.regime === 'dynamic' ? 'Dynamic model: commission, fees, half-spread, slippage, square-root impact, financing and borrow.' : cm.regime === 'static' ? 'Static per-unit-turnover model with a fixed participation rate.' : 'A single linear cost per unit of turnover.',
+      r.costs ? `Effective ${(r.costs.currentBps || 0).toFixed(1)} bps; DSR significance lost ${r.costs.breakEvenDSR.below ? 'even at zero cost' : Number.isFinite(r.costs.breakEvenDSR.at) ? `near ${r.costs.breakEvenDSR.at.toFixed(0)} bps` : 'at no tested level'}.` : 'Uploaded returns assumed net.', 'Real costs vary with volatility, size and venue; they are inputs, not measurements.');
+    const cap = r.capacity;
+    add('impact', 'Market impact & capacity', !cap ? 'medium' : cap.zeroSharpeCapital && cap.zeroSharpeCapital <= 10 * cap.baseCapital ? 'high' : 'low', 'Square-root impact law k·σ·√(participation) with the stated ADV; constant liquidity.',
+      cap ? `Modelled Sharpe halves near ${money(cap.halfSharpeCapital)}; reaches zero near ${money(cap.zeroSharpeCapital)}.` : 'Not modelled for uploaded returns.', 'Liquidity dries up in stress, exactly when large trades are needed.');
+    const pc = r.pboCompare;
+    add('validation', 'Validation structure', pc && pc.disagree ? 'high' : 'low', 'Contiguous CSCV blocks; purge and embargo remove serial leakage across block edges.', pc ? `PBO ${pct(pc.range[0])}–${pct(pc.range[1])} across four designs (purge ${pc.purge}, embargo ${pc.embargo}).` : '—', pc && pc.disagree ? 'Validation methodology changes the conclusion.' : 'The conclusion is the same across designs.');
+    const w = (r.report.warnings || []).length, er = (r.report.errors || []).length;
+    add('data', 'Data quality', er ? 'high' : w ? 'medium' : 'low', 'Prices are correct, adjusted, survivorship-free and point-in-time.', `${er} errors, ${w} warnings from validation.`, 'Validation cannot detect survivorship bias or restated data.');
+    add('regimes', 'Regime definition', r.regimes ? 'medium' : 'low', 'Causal regimes from trailing trend, volatility and drawdown of the market proxy.', r.regimes ? `${r.regimes.table.length} regime rows evaluated.` : 'No market proxy (uploaded variants).', 'Other regime definitions can give different answers; regimes are descriptive.');
+    add('bootstrap', 'Bootstrap assumptions', r.bootstrap.B < 500 ? 'medium' : 'low', 'Resampling the observed history represents the null distribution of the best variant.', `B = ${r.bootstrap.B}, seed ${r.bootstrap.seed}.`, 'Resampling cannot create market states that never happened.');
+    return { rows: out, statement: MODEL_RISK_STATEMENT, high: out.filter(x => x.severity === 'high').length };
+  }
+
+  return { SCORES, SCORE_RULES, SCORE_LABELS, scores, explainChange, UNKNOWN_CHOICES, DOF_ITEMS, degreesOfFreedom, provenance, convince, credibility, auditChecklist, pipeline,
+    migrateDeclared, searchLedger, COVERAGE_WARNING, DECLARED_LABEL, COMPLEXITY_STATEMENT, evidenceMatrix, MATRIX_LEVELS, SCORE_NOTE, lineage, modelRisk, MODEL_RISK_STATEMENT, stable };
 });

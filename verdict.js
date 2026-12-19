@@ -26,7 +26,7 @@
 
   const LABELS = {
     survives: 'Survives',
-    fragile: 'Real edge, but fragile',
+    fragile: 'Some evidence, but fragile',
     unproven: 'Not proven',
     luck: 'Most likely luck',
   };
@@ -84,8 +84,28 @@
     else if (key === 'fragile') epistemic = { key: 'insufficient', label: 'Insufficient evidence', partial: true,
       text: 'Some evidence beyond selection luck, but it does not survive every check, so it is not enough to trust.' + disagreeNote };
     else epistemic = { key: 'insufficient', label: 'Insufficient evidence', partial: false, text: 'I don\'t know: the data cannot separate skill from luck at this sample size and search size.' + disagreeNote };
-    return { key, label: LABELS[key], provisional, fired, rules, thresholds: T, epistemic };
+    // v4.1: confidence in the verdict itself. Starts HIGH for a definite outcome and drops one level for each
+    // reason the conclusion depends on a modelling choice. Confidence is a qualitative label, not a probability.
+    const reasons = [];
+    if (e.methodsDisagree) reasons.push('The multiple-testing methods (DSR, Reality Check, SPA, step-down) disagree.');
+    if (e.pboDisagree) reasons.push('Validation methodology changes the conclusion (PBO with and without purging/embargo).');
+    if (e.dsrCentral !== undefined && e.dsrConservative !== undefined && (e.dsrCentral >= T.dsr) !== (e.dsrConservative >= T.dsr)) reasons.push('The deflated Sharpe crosses 95% within the effective-trials bracket.');
+    if (e.declaredChanges) reasons.push('Counting the user-declared search would change the significance conclusion.');
+    if (e.costFragile) reasons.push('Significance is lost within twice the assumed transaction cost.');
+    if (provisional) reasons.push('The lockbox is still sealed.');
+    if (epistemic.key === 'insufficient' && !epistemic.partial) reasons.push('Neither significance nor evidence against.');
+    const LEVELS = ['HIGH', 'MODERATE', 'LOW'];
+    const confidence = { level: LEVELS[Math.min(2, reasons.length)], reasons, note: 'Confidence in this verdict, not a probability that the strategy works.' };
+    epistemic.confidence = confidence.level;
+    return { key, label: LABELS[key], provisional, fired, rules, thresholds: T, epistemic, confidence };
   }
 
-  return { THRESHOLDS, LABELS, decide };
+  /** Add a reason to a verdict's confidence (e.g. declared search that changes the conclusion) and recompute the level. */
+  function addConfidenceReason(conf, reason) {
+    if (!conf || conf.reasons.includes(reason)) return conf;
+    const reasons = [...conf.reasons, reason];
+    return { ...conf, reasons, level: ['HIGH', 'MODERATE', 'LOW'][Math.min(2, reasons.length)] };
+  }
+
+  return { THRESHOLDS, LABELS, decide, addConfidenceReason };
 });
