@@ -530,7 +530,7 @@ window.OL = (() => {
   function route() {
     let name = (location.hash || '#dashboard').slice(1);
     if (!views[name]) name = 'dashboard';
-    if (st.mode === 'auditor' && views[name].research) { name = 'audit'; history.replaceState(null, '', '#audit'); }
+    if (st.mode === 'auditor' && views[name].research) { name = 'audit'; try { history.replaceState(null, '', '#audit'); } catch (e) { /* sandboxed frame */ } }
     st.view = name;
     document.querySelectorAll('#rail a').forEach(a => { if (a.dataset.v === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     let sec = document.getElementById('v-' + name);
