@@ -1,0 +1,16 @@
+{
+  "name": "overfit-lab",
+  "version": "3.0.0",
+  "description": "Statistical due diligence for quantitative research: deflated Sharpe under several effective-trial counts, Reality Check, SPA, bootstrap haircuts, PBO/CSCV, parameter landscapes, red-team attacks, pre-registration, lockbox discipline and audit-grade experiment records.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "crosscheck": "python3 tests/crosscheck.py",
+    "e2e": "python3 tests/e2e.py",
+    "calibrate": "node tests/calibration.js 200 300",
+    "serve": "python3 -m http.server 8765"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
