@@ -1,15 +1,15 @@
 {
   "schema": "overfit-lab/experiment@4",
-  "id": "OL-C1D43A9432",
+  "id": "OL-D82BAB0E6D",
   "created": "2026-12-20T10:00:00+00:00",
   "software": {
     "name": "Overfit Lab",
-    "version": "4.0.0"
+    "version": "4.1.0"
   },
-  "methodologyVersion": "M4.0",
+  "methodologyVersion": "M4.1",
   "dataset": {
     "kind": "synthetic",
-    "hash": "caa1c1b8669b7b5344486648ee6eabf10d59e548a3c28d9b03b81bbba106ea0a",
+    "hash": "cf0507a173090c3814839b4c92ed5e03de1d7c6b3acd99a91b514761b2dbdff6",
     "rows": 3528,
     "assets": [
       "Asset"
@@ -148,7 +148,7 @@
       "mdd": 0.24476739989327664,
       "hitRate": 0.5428571428571428,
       "turnover": 13.4,
-      "costDrag": 0.00268,
+      "costDrag": 0.0026799999322975054,
       "gross": 1,
       "net": -0.10555555555555556,
       "effPositions": 1,
@@ -312,7 +312,7 @@
     },
     "costs": {
       "breakEvenSharpeBps": null,
-      "breakEvenDSRBps": 78.4203324124967
+      "breakEvenDSRBps": 80.59027110635566
     },
     "regimes": [
       {
@@ -531,18 +531,232 @@
       ]
     },
     "costModel": {
+      "regime": "linear",
+      "modelled": false,
+      "explicit": 2,
+      "slippage": 0,
+      "impact": 0,
+      "effectiveBps": 2,
+      "carryPctYr": 0,
+      "tradingPctYr": 0.002680000000000002,
+      "total": 2,
+      "implicit": 0,
+      "params": null,
       "commission": 2,
       "fees": 0,
       "spread": 0,
-      "slippage": 0,
-      "impact": 0,
       "participation": 0,
-      "explicit": 2,
-      "implicit": 0,
-      "total": 2,
-      "modelled": false
+      "turnover": 13.4
+    },
+    "costEvidenceLevels": [
+      {
+        "bps": 0,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 1,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 2,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 5,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 10,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 15,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 20,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 30,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 40,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 50,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 60,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 75,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 80,
+        "evidence": "STRONG"
+      },
+      {
+        "bps": 100,
+        "evidence": "CONDITIONAL"
+      }
+    ],
+    "capacity": {
+      "baseCapital": 10000000,
+      "halfSharpeCapital": 10000000000,
+      "zeroSharpeCapital": null,
+      "rows": [
+        {
+          "capital": 100000,
+          "sharpe": 1.6426589000610552,
+          "costPctYr": 0.002869572045165114
+        },
+        {
+          "capital": 300000,
+          "sharpe": 1.6418173790661852,
+          "costPctYr": 0.0030083484016358852
+        },
+        {
+          "capital": 1000000,
+          "sharpe": 1.6401727329334264,
+          "costPctYr": 0.00327947945042979
+        },
+        {
+          "capital": 3000000,
+          "sharpe": 1.6375092067255297,
+          "costPctYr": 0.00371832883101888
+        },
+        {
+          "capital": 10000000,
+          "sharpe": 1.6323000082164885,
+          "costPctYr": 0.004575720458524301
+        },
+        {
+          "capital": 30000000,
+          "sharpe": 1.6238534791759922,
+          "costPctYr": 0.0059634841338265685
+        },
+        {
+          "capital": 100000000,
+          "sharpe": 1.5862381661004064,
+          "costPctYr": 0.006827534092008136
+        },
+        {
+          "capital": 300000000,
+          "sharpe": 1.6115188685884865,
+          "costPctYr": 0.0055812875609262845
+        },
+        {
+          "capital": 1000000000,
+          "sharpe": 1.6009168139244012,
+          "costPctYr": 0.00392638747835008
+        },
+        {
+          "capital": 3000000000,
+          "sharpe": 1.2318403071144188,
+          "costPctYr": 0.0023464428028091787
+        },
+        {
+          "capital": 10000000000,
+          "sharpe": 0.37502250278957794,
+          "costPctYr": 0.001058109182940825
+        }
+      ],
+      "note": "Model-based estimate from the square-root impact law and the stated liquidity assumptions; not an observed live-market fact."
     }
   },
+  "searchLedger": {
+    "observedVariants": 129,
+    "experiments": 1,
+    "declarations": 1,
+    "declaredRange": {
+      "lower": 129,
+      "upper": 387,
+      "multiplier": 3
+    },
+    "unknown": [
+      "reopt"
+    ]
+  },
+  "evidenceMatrix": [
+    {
+      "category": "data",
+      "level": "STRONG"
+    },
+    {
+      "category": "selection",
+      "level": "STRONG"
+    },
+    {
+      "category": "oos",
+      "level": "STRONG"
+    },
+    {
+      "category": "stability",
+      "level": "STRONG"
+    },
+    {
+      "category": "costs",
+      "level": "STRONG"
+    },
+    {
+      "category": "disclosure",
+      "level": "MODERATE"
+    },
+    {
+      "category": "repro",
+      "level": "STRONG"
+    },
+    {
+      "category": "lockbox",
+      "level": "UNKNOWN"
+    },
+    {
+      "category": "agreement",
+      "level": "STRONG"
+    }
+  ],
+  "modelRisk": [
+    {
+      "item": "dependence",
+      "severity": "medium"
+    },
+    {
+      "item": "trials",
+      "severity": "low"
+    },
+    {
+      "item": "costs",
+      "severity": "low"
+    },
+    {
+      "item": "impact",
+      "severity": "low"
+    },
+    {
+      "item": "validation",
+      "severity": "low"
+    },
+    {
+      "item": "data",
+      "severity": "low"
+    },
+    {
+      "item": "regimes",
+      "severity": "medium"
+    },
+    {
+      "item": "bootstrap",
+      "severity": "low"
+    }
+  ],
+  "lineageHash": "f4f572c473b6b8cc8d454430186f79a160cef42eb60e066f15ac8625818157a8",
+  "confidence": "MODERATE",
   "provenance": {
     "Dataset name": "Simulated GARCH-t market, seed 34",
     "Source": "Simulated by Overfit Lab (fully reproducible from the seed)",
@@ -550,13 +764,13 @@
     "Observations": "3528",
     "Assets / columns": "Asset",
     "Periods per year": "252",
-    "Dataset hash (SHA-256)": "caa1c1b8669b7b5344486648ee6eabf10d59e548a3c28d9b03b81bbba106ea0a",
+    "Dataset hash (SHA-256)": "cf0507a173090c3814839b4c92ed5e03de1d7c6b3acd99a91b514761b2dbdff6",
     "Missing values": "0",
     "Duplicates": "0",
     "Invalid values": "0",
     "Loaded at": "2026-12-20T10:00:00+00:00",
-    "Software version": "Overfit Lab 4.0.0, methodology M4.0",
-    "Experiment ID": "OL-C1D43A9432"
+    "Software version": "Overfit Lab 4.1.0, methodology M4.1",
+    "Experiment ID": "OL-D82BAB0E6D"
   },
   "degreesOfFreedom": {
     "items": [
@@ -587,8 +801,8 @@
       },
       {
         "item": "lookbacks",
-        "status": "UNKNOWN",
-        "choices": 1
+        "status": "DECLARED",
+        "choices": 3
       },
       {
         "item": "rebalance",
@@ -632,12 +846,16 @@
       }
     ],
     "complexity": {
-      "low": 0,
-      "high": 27
+      "low": 15,
+      "high": 27,
+      "observed": 0
     },
     "bits": {
-      "low": 0,
-      "high": 3.169925001442312
+      "low": 1.584962500721156,
+      "high": 3.169925001442312,
+      "observed": 0,
+      "declared": 1.584962500721156,
+      "unknownMax": 1.584962500721156
     },
     "assumption": "Unknown items are counted as 1 choice for the lower bound and 3 for the upper bound. Choices are treated as if crossed with one another, which overstates the search when they were not."
   },
@@ -651,27 +869,35 @@
       "current": "no protocol"
     },
     {
-      "need": "Declare the 2 unknown degrees of freedom in the search budget",
-      "current": "2 of 14 unknown"
+      "need": "Declare the 1 unknown degrees of freedom in the search budget",
+      "current": "1 of 14 unknown"
+    },
+    {
+      "need": "Specify a full execution model (spread, slippage, impact, financing, borrow) instead of one linear cost",
+      "current": "2 bps per unit of turnover"
+    },
+    {
+      "need": "Export the portable research archive and have an independent reviewer verify it",
+      "current": "not verified"
     }
   ],
   "families": {
     "overall": {
-      "family": "tsmom",
-      "label": "Mom 32d, 0.76σ",
-      "sharpe": 1.819478865882175,
-      "dsrOwn": 0.9999732023965191,
-      "dsrPooled": 0.3561229927135016,
-      "dsrPooledNull": 0.9999624238088304,
+      "family": "breakout",
+      "label": "Brk 43d, exit 0.25×",
+      "sharpe": 1.8822721396357864,
+      "dsrOwn": 0.99999582697502,
+      "dsrPooled": 0.38895353392937404,
+      "dsrPooledNull": 0.999975788449901,
       "bootP": 0.0033222591362126247,
       "B": 300,
       "block": 14
     },
     "pooled": {
-      "N": 561,
-      "nEff": 16.87975612212147,
-      "aggressive": 5.584532237315609,
-      "conservative": 38.43
+      "N": 849,
+      "nEff": 21.89380393796469,
+      "aggressive": 7.509707621098684,
+      "conservative": 46.872
     },
     "families": [
       {
@@ -681,7 +907,7 @@
         "sharpe": 1.7075427566411483,
         "oos": 0.8476640280739495,
         "dsrOwn": 0.9999730136009759,
-        "dsrPooled": 0.23512245518955147,
+        "dsrPooled": 0.20268015303365802,
         "pbo": 0.25396825396825395
       },
       {
@@ -691,7 +917,7 @@
         "sharpe": 1.8194788658821779,
         "oos": 0.4742983608774669,
         "dsrOwn": 0.9999732023965191,
-        "dsrPooled": 0.3561229927135016,
+        "dsrPooled": 0.3159999978323465,
         "pbo": 0.18253968253968253
       },
       {
@@ -701,7 +927,7 @@
         "sharpe": 0,
         "oos": 0,
         "dsrOwn": 0.0695705879752479,
-        "dsrPooled": 4.631104857620013e-10,
+        "dsrPooled": 2.305916354757595e-10,
         "pbo": 0.027777777777777776
       },
       {
@@ -711,8 +937,28 @@
         "sharpe": 0.41334398641272035,
         "oos": 0,
         "dsrOwn": 0.23282816291522299,
-        "dsrPooled": 4.970337470607594e-24,
+        "dsrPooled": 4.71401632240039e-25,
         "pbo": 0.7182539682539683
+      },
+      {
+        "family": "breakout",
+        "N": 144,
+        "winner": "Brk 43d, exit 0.25×",
+        "sharpe": 1.8822721396358029,
+        "oos": 0.8391552042733844,
+        "dsrOwn": 0.99999582697502,
+        "dsrPooled": 0.38895353392937404,
+        "pbo": 0.08333333333333333
+      },
+      {
+        "family": "volscale",
+        "N": 144,
+        "winner": "VolMom 32d, 5%",
+        "sharpe": 1.7413940135297663,
+        "oos": 0.38424367188327996,
+        "dsrOwn": 0.999955763932165,
+        "dsrPooled": 0.23085657194314982,
+        "pbo": 0.5277777777777778
       }
     ]
   },
@@ -722,30 +968,33 @@
       "Mom 32d, 0.76σ",
       "BB 5d, z 2.14",
       "Vol 67d, 0.67×",
+      "Brk 43d, exit 0.25×",
+      "VolMom 32d, 5%",
       "MA 35/79",
       "MA 60/250"
     ],
     "equalWeight": {
-      "srIS": 1.6707279672771176,
-      "srOOS": 1.6704933516537332,
-      "divRatio": 1.4060912359950213
+      "srIS": 1.8349320192290917,
+      "srOOS": 1.4729609469674185,
+      "divRatio": 1.3732175158988507
     },
     "search": {
-      "combinations": 63,
-      "nEff": 2.4441867024123503,
-      "strategyNEff": 16.87975612212147,
+      "combinations": 255,
+      "nEff": 2.0584880998803707,
+      "strategyNEff": 21.89380393796469,
       "best": {
         "labels": [
-          "MA 5/40",
           "Mom 32d, 0.76σ",
+          "BB 5d, z 2.14",
           "Vol 67d, 0.67×",
-          "MA 35/79"
+          "Brk 43d, exit 0.25×",
+          "VolMom 32d, 5%"
         ],
-        "srIS": 1.8768456520163213,
-        "srOOS": 1.3958996681526854,
-        "psrNaive": 0.9999999974273603,
-        "dsrCombos": 0.9999989236174448,
-        "dsrAll": 0.992893301004701
+        "srIS": 1.9625176052920719,
+        "srOOS": 0.688186757621135,
+        "psrNaive": 0.9999999997975685,
+        "dsrCombos": 0.9999999883401957,
+        "dsrAll": 0.9999066450224753
       }
     }
   },
@@ -921,7 +1170,7 @@
     "robustness": 87,
     "oos": 63,
     "integrity": 90,
-    "disclosure": 56,
+    "disclosure": 58,
     "reproducibility": 100
   },
   "audit": {
@@ -973,6 +1222,6 @@
     "reason": "Every in-sample and out-of-sample condition passed. The lockbox is still sealed, so this verdict is provisional until it is opened once.",
     "epistemic": "skill"
   },
-  "digest": "6161c8f58ec3a90bee407c95996ed4cc95cfb65c303bb51f999ff4c5253c9043",
-  "integrity": "75db4bb68a101cc6ac6a9a9f8acffbdfac68397bebca0624ad245537ec08461a"
+  "digest": "c5824721895a455b5abea2f7fafa328f932fa08582e2eb0b68b8f9ffcfc391d6",
+  "integrity": "f3c66f096533e9a262751af45d5add55a4cb17380e7e5265e85459401e5c70e8"
 }

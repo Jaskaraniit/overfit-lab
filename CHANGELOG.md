@@ -2,6 +2,42 @@
 
 All notable changes. Results change only when the methodology version changes. Each methodology change is explained here.
 
+## v4.1.0 — 2026-12-20 · methodology M4.1
+
+**Research integrity hardening.** Nothing was redesigned; weaknesses were fixed, everything that worked was kept, and every change has tests and documentation.
+
+### Added
+- **Research search ledger** (Integrity → Search ledger): fourteen dimensions classified OBSERVED / DECLARED / OBSERVED + DECLARED / UNKNOWN; experiments de-duplicated by ID; declarations with dimension, extra alternatives, note and time stamp, labelled *User-declared, not independently verified*; coverage panel (observed / declared external / unknown "Possible", no probability); declared search shown only as a DSR sensitivity; deterministic `search-ledger.json` export; v4 totals migrated without double counting. [docs/SEARCH-LEDGER.md](docs/SEARCH-LEDGER.md)
+- **Research Complexity Score** split into observed, declared and unknown bits, with the statement that it is a bookkeeping measure, not a statistical quantity and not an estimate of the true number of independent trials.
+- **Strategy library**: Donchian breakout, volatility-scaled momentum, cross-sectional momentum / relative strength (3+ assets), and an external-signal family for user-supplied fundamental or other data (date-aligned, lagged, never imputed; hash folded into the dataset hash). Families declare requirements and are refused with a reason when unmet; `all` pools only available families. "Fundamental strategies require external fundamental data." [docs/STRATEGIES.md](docs/STRATEGIES.md)
+- **Dynamic execution model**: commission, fees, half-spread, slippage, square-root impact on trailing volatility, financing on longs, borrow on shorts, interest on idle cash, borrow availability, participation cap with partial fills, position-limit diagnostic. Cost decomposition of the winner and a four-step cost waterfall. [docs/EXECUTION-AND-CAPACITY.md](docs/EXECUTION-AND-CAPACITY.md)
+- **Capacity analysis**: the winner re-run at $100k–$10bn; net Sharpe, net return, costs, impact, turnover, drawdown, participation and capped trades; capital at which the Sharpe halves and reaches zero. Labelled a model-based estimate.
+- **Break-even evidence levels** per cost (STRONG / CONDITIONAL / WEAK / FAILS) computed from the DSR at each level; cost grid extended with 40, 60 and 80 bps.
+- **Portable research archive** (ZIP: protocol, experiment, search ledger, dataset manifest, results, audit, calibration, report, hashes) with in-app and command-line verification (`scripts/verify-archive.js`): missing and modified files, edited manifest, schemas, experiment IDs, protocol hash, record integrity, version compatibility, re-run of the results. **INTEGRITY: VERIFIED / FAILED** with what changed. [docs/RESEARCH-ARCHIVE.md](docs/RESEARCH-ARCHIVE.md)
+- **Research lineage** (DATASET → … → FINAL VERDICT): eleven clickable stages with inputs, outputs, configuration, time stamp, calculation and a chained SHA-256; replay check. The landing view of Auditor mode.
+- **Configurable purge and embargo** in the PBO view; `stats.cscvLayout`; the exact warnings "PBO measures selection instability under the chosen validation procedure…" and "Validation methodology changes the conclusion." [docs/PBO.md](docs/PBO.md)
+- **Evidence matrix**: nine categories rated STRONG / MODERATE / WEAK / UNKNOWN by documented rules. Scores labelled "Diagnostic score — not a probability and not a statistical quantity."
+- **Verdict confidence** (HIGH / MODERATE / LOW) lowered, with reasons, when methods disagree, the PBO design matters, the DSR crosses 95% within the trial bracket, declared search changes the conclusion, significance is lost within twice the cost, or the lockbox is sealed.
+- **Model risk** view: eight assumptions rated for the current experiment, with "The framework evaluates research credibility. It cannot guarantee future profitability or eliminate model risk." [docs/MODEL-RISK.md](docs/MODEL-RISK.md)
+- **"What would strengthen this research?"** (renamed from "What would convince me?"): numbered, prioritised, with new items for the execution model, capacity, declared search and archive verification.
+- Report sections: evidence matrix, confidence, evidence by cost level, capacity, search coverage, model risk, research lineage.
+- Docs: SEARCH-LEDGER, EXECUTION-AND-CAPACITY, RESEARCH-ARCHIVE, PBO, MODEL-RISK, STRATEGIES, STATISTICS, PROTOCOL, LIMITATIONS. Examples: `example-archive.zip`, `sample-signals.csv` (simulated, format only).
+- Tests: `tests/v41.test.js` (41 tests), three new NumPy/pandas cross-checks, 21 new browser checks; calibration scenarios `costs_low` and `exec_capacity`; CI verifies the example archive.
+
+### Changed
+- Methodology **M4.1** (new experiment IDs and digests). With a linear cost and no execution model, every v4 statistic of an existing configuration is unchanged; the waterfall's cost steps and the cost grid are new.
+- The result digest no longer includes the DSR at "every search on this dataset", which depended on the browser's ledger rather than the experiment (needed for archives to re-run anywhere).
+- Verdict label **"Real edge, but fragile" → "Some evidence, but fragile"**: the old label claimed more than the evidence supports.
+- PBO-dependence banner now reads "Validation methodology changes the conclusion."
+- Degrees of freedom: observed and declared alternatives are added instead of taking the maximum, and declarations never change the observed count.
+- Family comparison, portfolio analysis and the families null only use families whose requirements are met; "All families on noise" preset now has 590 variants across 6 families.
+- Auditor mode lands on Research lineage.
+
+### Fixed
+- Engine sweeps in the null process, red team, families and portfolio now pass the periods-per-year and external signals consistently.
+- Archive verification of a synthetic experiment would have failed in the browser because the digest depended on the local ledger (see Changed).
+- The lineage's verdict stage read a non-existent field; it now records the epistemic state.
+
 ## v4.0.0 — 2026-12-20 · methodology M4.0
 
 **Overfit Lab v4: a quantitative research due-diligence platform.**

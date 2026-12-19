@@ -1,6 +1,6 @@
 {
   "name": "overfit-lab",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Overfit Lab v4 — statistical due diligence for quantitative research. Did I discover an edge, or did my research process manufacture one? Deflated Sharpe, Reality Check, SPA, step-down bootstrap, purged/embargoed PBO, parameter landscapes, a 20-attack red team, research degrees of freedom, pre-registration, a strict lockbox and an auditor mode, in the browser.",
   "license": "MIT",
   "scripts": {
@@ -8,7 +8,7 @@
     "crosscheck": "python3 tests/crosscheck.py",
     "e2e": "python3 tests/e2e.py",
     "serve": "python3 -m http.server 8766",
-    "calibrate": "node tests/calibration.js 150 300 null,weak,moderate,strong,small,massive,short_null,short_edge,corr_mid & node tests/calibration.js 150 300 long_weak,corr_high,corr_low,heavy,posskew,negskew,families,costs_high,regime_edge & wait && node tests/calibration.js 150 300 merge",
+    "calibrate": "node tests/calibration.js 150 300 null,weak,moderate,strong,small,massive,short_null,short_edge,corr_mid & node tests/calibration.js 150 300 long_weak,corr_high,corr_low,heavy,posskew,negskew,families,costs_high,costs_low,exec_capacity,regime_edge & wait && node tests/calibration.js 150 300 merge",
     "examples": "node scripts/build-examples.js"
   },
   "engines": {

@@ -1,10 +1,10 @@
 # Overfit Lab
 
-**Statistical due diligence for quantitative research. It tells you whether a backtest winner reflects skill or the research process that found it.**
+**Overfit Lab is a quantitative research due-diligence platform designed to determine whether a backtest result deserves to be trusted.**
 
 [![tests](https://github.com/Jaskaraniit/overfit-lab/actions/workflows/tests.yml/badge.svg)](https://github.com/Jaskaraniit/overfit-lab/actions/workflows/tests.yml)
 [![Live demo](https://img.shields.io/badge/live%20demo-open-1f4f9c)](https://jaskaraniit.github.io/overfit-lab/)
-![Version](https://img.shields.io/badge/version-4.0.0-555)
+![Version](https://img.shields.io/badge/version-4.1.0-555)
 ![Dependencies](https://img.shields.io/badge/runtime%20dependencies-none-2ea44f)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
@@ -15,6 +15,12 @@ The app runs entirely in your browser: nothing to install, and no data leaves yo
 ![Overfit Lab dashboard (Research Dark theme)](screenshots/dashboard-dark.png)
 
 > ## Did I discover an edge, or did my research process manufacture one?
+
+```
+Search → Selection Bias → Statistical Correction → Robustness → Execution Reality → Red Team → Lockbox → Out-of-Sample → Audit
+```
+
+> **Corrections can only account for research that can be reconstructed or credibly disclosed.**
 
 ---
 
@@ -47,33 +53,38 @@ It is comfortable saying **"I don't know"**. Every conclusion is one of three st
 - **Deflated Sharpe ratio** with the exact expected-maximum integral, plus a **DSR audit** against the paper's approximation for N = 5…1,000.
 - **Effective number of trials** (aggressive / central / conservative / bootstrap-implied) with a **sensitivity curve** and the break-even N.
 - **White's Reality Check, Hansen's SPA, a bootstrap max-Sharpe haircut and the Romano–Wolf step-down bootstrap** on shared stationary-bootstrap draws. When they disagree, the app shows **METHODS DISAGREE** and becomes more cautious.
-- **PBO under four CSCV designs**: standard, purged, embargoed, and purged + embargoed. The app says when the conclusion changes.
+- **PBO under four CSCV designs**: standard, purged, embargoed, and purged + embargoed, with **configurable purge and embargo** and an exact leakage test. *"Validation methodology changes the conclusion"* when it does.
 - **"Could I have found this by chance?"**: an exact replay of your research process on no-edge markets, and **10,000 alternate universes** in a cancellable worker (P50 / P90 / P95 / P99, percentile, empirical p, expected maximum).
 - **Parameter landscape**: heat map, contours, 3-D surface and slices, with zoom and pan, plateau and unstable-region detection, and a documented **Parameter Stability Score**.
 
 ### Robustness: does it survive contact with reality?
 - **Attack this research**: one button runs **20 red-team attacks**, each with its method and pass / warn / fail rule.
-- **Strategy family comparison** (trend, momentum, mean reversion, volatility timing) with **family-level multiple testing**.
+- **Strategy library** of eight modular families: MA trend, time-series momentum, mean reversion, volatility timing, **Donchian breakout**, **volatility-scaled momentum**, **cross-sectional momentum / relative strength**, and an **external-signal** family for your own fundamental data (*fundamental strategies require external fundamental data*; nothing is faked or imputed). Family comparison with **family-level multiple testing**.
 - **Portfolio-level overfitting**: correlation matrix, clusters, diversification, and the best of 2^K − 1 combinations deflated for the search.
-- **Execution reality**: commission, fees, spread, slippage and square-root market impact. A 0–100 bps stress curve shows the break-even cost and where the evidence threshold is lost.
+- **Execution reality**: commission, fees, half-spread, slippage, square-root market impact, financing, borrow, cash interest, borrow availability and a participation cap with partial fills. Costs decomposed in a Sharpe waterfall, and an **evidence level at every cost** from 0 to 100 bps (STRONG / CONDITIONAL / WEAK / FAILS).
+- **Capacity analysis**: the winner re-run from $100k to $10bn: net Sharpe, costs, impact, turnover, drawdown, participation and capped trades. Labelled a *model-based estimate*.
 - **Regimes** (bull, bear, high/low volatility, crisis, recovery; all causal) and **rolling** Sharpe, volatility, drawdown, alpha, beta and hit rate.
 - **Metric robustness** across Sharpe, Sortino, Calmar and CAGR, plus a **"How easy is it to fool yourself?"** simulator.
 
 ### Research integrity: can the process be trusted?
 - **Pre-registration**: freeze the research protocol (ID + SHA-256). Later deviations are highlighted.
-- **Research degrees of freedom**: 14 kinds of choice marked OBSERVED, DECLARED or UNKNOWN, with a transparent complexity range.
+- **Research search ledger**: 14 kinds of choice, each OBSERVED, DECLARED or UNKNOWN, kept strictly apart. Declarations carry notes and time stamps and are labelled *user-declared, not independently verified*; they appear only as a sensitivity, never in the main corrections. Unknown search is shown as *possible*, with no invented probability.
+- **Research lineage**: DATASET → PROTOCOL → SEARCH SPACE → VARIANTS → WINNER → SELECTION CORRECTION → ROBUSTNESS → RED TEAM → LOCKBOX → OOS → VERDICT, each stage clickable with inputs, outputs, configuration and a chained SHA-256; replay checks every hash.
+- **Portable research archive**: one ZIP with protocol, record, search ledger, dataset manifest, results, audit, calibration, report and hashes. Import it, or run `node scripts/verify-archive.js`, to get **INTEGRITY: VERIFIED / FAILED** with exactly what changed, including a re-run of the results.
 - **Strict lockbox**: the preview never shows performance; every opening is confirmed, hashed and logged; reuse and post-lockbox research are flagged.
 - **Research replay**: a hash-stamped chronological audit trail you can step through.
 - **Data provenance**: can another researcher reproduce this exact dataset?
 - **Auditor mode**: nine process checks give PASS, CONDITIONAL or FAIL, plus exact re-run verification and **tamper detection** for exported records.
-- **Six rule-based credibility scores** and a **research credibility map**, with an explanation of why each score changed.
-- **"What would convince me?"**: concrete, computed requirements derived from the actual weaknesses.
+- **Evidence matrix**: nine categories rated STRONG / MODERATE / WEAK / UNKNOWN by documented rules, next to six **diagnostic scores** (*not a probability and not a statistical quantity*) and a **research credibility map**.
+- **Verdict confidence** (HIGH / MODERATE / LOW) that drops, with reasons, when methods disagree or the conclusion depends on a modelling choice.
+- **"What would strengthen this research?"**: a numbered, prioritised list computed from the actual weaknesses.
+- **Model risk**: eight assumptions rated for the current experiment.
 
 ### Interface
 - A theme system: **Research Light, Research Dark and Graphite** (high contrast). Themes switch instantly and are remembered.
 - A **live research execution screen**: real stage progress, elapsed time, cancellation, and live charts from intermediate results. Computation runs in Web Workers, so the interface never freezes.
 - A clickable ten-stage research pipeline, a **Ctrl/⌘ + K command palette**, chart export to PNG, keyboard navigation, reduced motion, and layouts from 320 px to desktop.
-- A 26-section **HTML audit report** and a JSON record with an integrity hash.
+- A 29-section **HTML audit report**, a JSON record with an integrity hash, and the research archive.
 
 ---
 
@@ -88,10 +99,14 @@ It is comfortable saying **"I don't know"**. Every conclusion is one of three st
 | ![Landscape](screenshots/landscape-3d.png) | ![Families](screenshots/families.png) |
 | **Research Light: pure noise, "Evidence against"** | **Auditor mode (Graphite)** |
 | ![Light theme](screenshots/dashboard-light.png) | ![Auditor](screenshots/auditor-graphite.png) |
-| **Degrees of freedom** | **Mobile** |
-| ![Degrees of freedom](screenshots/degrees-of-freedom.png) | <img src="screenshots/mobile.png" width="300" alt="Mobile"> |
+| **Research lineage (v4.1)** | **Search ledger (v4.1)** |
+| ![Research lineage](screenshots/lineage.png) | ![Search ledger](screenshots/search-ledger.png) |
+| **Execution & capacity (v4.1)** | **Archive verification (v4.1)** |
+| ![Execution and capacity](screenshots/execution-capacity.png) | ![Archive](screenshots/archive-verify.png) |
+| **Evidence matrix (v4.1)** | **Mobile** |
+| ![Evidence matrix](screenshots/evidence-matrix.png) | <img src="screenshots/mobile.png" width="300" alt="Mobile"> |
 
-More: [portfolio](screenshots/portfolio.png) · [regimes](screenshots/regimes.png) · [costs](screenshots/costs.png) · [chance](screenshots/chance.png) · [replay](screenshots/replay.png) · [contours](screenshots/landscape.png) · [Graphite dashboard](screenshots/dashboard-graphite.png)
+More: [model risk](screenshots/model-risk.png) · [degrees of freedom](screenshots/degrees-of-freedom.png) · [portfolio](screenshots/portfolio.png) · [regimes](screenshots/regimes.png) · [costs](screenshots/costs.png) · [chance](screenshots/chance.png) · [replay](screenshots/replay.png) · [contours](screenshots/landscape.png) · [Graphite dashboard](screenshots/dashboard-graphite.png)
 
 ---
 
@@ -121,14 +136,17 @@ Details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), with a [module diag
 | **Newey–West** | Alpha against the market with HAC standard errors | Newey & West (1987) |
 | **Parameter stability** | 100 × (½·neighbour ratio + ½·top-quartile share of neighbours); Moran's I for spatial structure | Moran (1950) |
 | **Multiple-testing agreement** | DSR, RC, SPA and step-down compared; **METHODS DISAGREE** makes the verdict more cautious | Harvey & Liu (2015) |
+| **Execution & capacity** | Do costs, impact, financing and size erase the edge? Square-root impact, participation cap, evidence level per cost | Almgren et al. (2005) |
 
 **The verdict.** It follows named, documented rules in `verdict.js`, and every condition is shown with its value. The result maps to **three states**:
 
 - **Evidence of skill**: the result *Survives*.
-- **Insufficient evidence**: the result is *Real edge, but fragile* or *Not proven*.
+- **Insufficient evidence**: the result is *Some evidence, but fragile* or *Not proven*.
 - **Evidence against**: the result is *Most likely luck*, or the unseen data is significantly negative.
 
-**Scores.** The six credibility scores (0–100) are rule-based context for the verdict, never part of it.
+Each verdict carries a **confidence** (HIGH / MODERATE / LOW, with reasons). It is about the verdict, not a probability that the strategy works.
+
+**Scores.** The six credibility scores (0–100) are rule-based context for the verdict, never part of it: *Diagnostic score — not a probability and not a statistical quantity.* The nine-category **evidence matrix** shows where the evidence is strong, weak or simply missing.
 
 Full formulas and assumptions are in [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
@@ -140,14 +158,16 @@ Full formulas and assumptions are in [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
 | Mechanism | What it does |
 |---|---|
-| **Pre-registration** | Freezes dataset, date range, universe, family, ranges, metric, costs, rebalancing, validation, lockbox and evaluation criteria under a protocol ID and SHA-256. Deviations are highlighted; a late freeze is flagged |
-| **Degrees of freedom** | Fourteen kinds of research choice, each OBSERVED / DECLARED / UNKNOWN. bits = Σ log₂(choices); complexity = 100·(1 − e^(−bits/10)), reported as a range. *Not an exact statistical quantity* |
+| **Pre-registration** | Freezes dataset, date range, universe, family, ranges, metric, costs, execution model, rebalancing, validation, purge/embargo, lockbox and evaluation criteria under a protocol ID and SHA-256. Deviations are highlighted; a late freeze is flagged |
+| **Search ledger** | Fourteen kinds of research choice, OBSERVED / DECLARED / UNKNOWN, never mixed; experiments de-duplicated by ID; declared search shown only as a DSR sensitivity. Research Complexity Score = 100·(1 − e^(−bits/10)) split into observed, declared and unknown parts: *a diagnostic bookkeeping measure, not a statistical quantity and not an estimate of the true number of independent trials* |
+| **Research lineage** | Eleven stages from dataset to verdict with a chained SHA-256 and replay |
+| **Research archive** | Portable ZIP; verification of files, schemas, IDs, protocol, record integrity, version and a re-run |
 | **Lockbox** | No performance before opening; one confirmed, hashed, logged opening; repeated opening and post-lockbox research fail the check; lockbox rows can never influence selection (tested) |
 | **Replay & audit trail** | Every operation is logged with timestamp, experiment ID, hash, configuration and result |
 | **Provenance** | Dataset hash, range, observations, transformations, validation counts, software version: "can another researcher reproduce this exact dataset?" |
 | **Auditor** | Nine process checks, PASS / CONDITIONAL / FAIL, each explained; exact re-run verification; integrity check of exported records |
 
-See [docs/RESEARCH-INTEGRITY.md](docs/RESEARCH-INTEGRITY.md), [docs/LOCKBOX.md](docs/LOCKBOX.md) and [docs/AUDITOR.md](docs/AUDITOR.md).
+See [RESEARCH-INTEGRITY](docs/RESEARCH-INTEGRITY.md), [SEARCH-LEDGER](docs/SEARCH-LEDGER.md), [RESEARCH-ARCHIVE](docs/RESEARCH-ARCHIVE.md), [LOCKBOX](docs/LOCKBOX.md) and [AUDITOR](docs/AUDITOR.md).
 
 ---
 
@@ -179,42 +199,66 @@ On pure noise the alternate-universe and larger-search attacks break the result.
 
 ## Calibration
 
-The whole pipeline was run on **150 simulated research projects per scenario** where the truth is known (300 bootstrap resamples, v4.0.0). Here is an excerpt; all 18 scenarios are in [docs/CALIBRATION.md](docs/CALIBRATION.md).
+The whole pipeline was run on **150 simulated research projects per scenario** where the truth is known (300 bootstrap resamples, v4.1.0, methodology M4.1). Here is an excerpt; all 20 scenarios are in [docs/CALIBRATION.md](docs/CALIBRATION.md).
 
-| Scenario | Naive PSR | DSR central | Step-down | Methods disagree | False Survives | False Fragile | Power |
-|---|---|---|---|---|---|---|---|
-| No edge, 71 variants, 10 years | 37% | 3% | 5% | 1% | 1% | 4% | — |
-| No edge, 324 variants | 45% | 1% | 2% | 1% | 0% | 2% | — |
-| No edge, 4 families pooled (390 variants) | 84% | 1% | 4% | 6% | 0% | 5% | — |
-| No edge, short-volatility returns | 93% | 0% | 2% | 17% | 0% | 0% | — |
-| Weak edge, 15%/yr trend | 64% | 10% | 13% | 13% | — | — | 23% |
-| Strong edge, 35%/yr trend | 99% | 84% | 82% | 8% | — | — | 90% |
-| Strong edge at 30 bps costs | 96% | 79% | 77% | 11% | — | — | 85% |
-| Edge that disappears after 60% of the sample | 97% | 56% | 57% | 15% | 10% | 59% | — |
+| Scenario | Naive PSR | DSR central | Step-down | Methods disagree | False Survives | False Fragile | Inconclusive | Power |
+|---|---|---|---|---|---|---|---|---|
+| No edge, 71 variants, 10 years | 37% | 3% | 5% | 1% | 1% | 4% | 45% | — |
+| No edge, 324 variants | 45% | 1% | 2% | 1% | 0% | 2% | 43% | — |
+| No edge, 6 families pooled (590 variants) | 85% | 1% | 4% | 5% | 0% | 5% | 69% | — |
+| No edge, short-volatility returns | 93% | 0% | 2% | 17% | 0% | 0% | 100% | — |
+| Weak edge, 15%/yr trend | 64% | 10% | 13% | 13% | — | — | 57% | 23% |
+| Strong edge, 35%/yr trend | 99% | 84% | 82% | 8% | — | — | 10% | 90% |
+| Strong edge at 0 bps / 30 bps costs | 99% / 96% | 85% / 79% | 85% / 77% | 6% / 11% | — | — | 11% / 14% | 89% / 85% |
+| Strong edge, $1bn capital on $200m ADV (execution model) | 83% | 73% | 62% | 15% | — | — | 23% | 73% |
+| Edge that disappears after 60% of the sample | 97% | 56% | 57% | 15% | 10% | 59% | 29% | — |
+
+*Inconclusive* = Not proven ("I don't know"), never counted as an error.
 
 What this shows, including where the method does badly:
 
 - **The naive test is badly miscalibrated** under selection: 22–97% false positives. The selection-aware tests hold near 5% or below.
-- **False "Survives" verdicts are 0–1%** under every no-edge scenario.
+- **False "Survives" verdicts are 0–1%** under every no-edge scenario; false "Fragile" up to 8% with three years of data.
 - **SPA over-rejects (17%) on short-volatility returns.** The methods then disagree and the verdict stays cautious.
 - **Power is limited.** A 15%/yr edge is detected only 23–31% of the time. *Insufficient evidence* is the honest answer there.
-- **A decayed edge is often not caught.** One year of out-of-sample data cannot tell a decayed edge from a live one: 10% of decayed-edge projects still end *Survives*. A longer out-of-sample period or the lockbox is needed.
-- **PBO stays near 50–57% even with a strong edge.** It measures instability from selection, not the existence of an edge.
+- **Capacity matters.** At $1bn on $200m of daily volume the participation limit makes variants nearly identical and power falls from 90% to 73%; the capacity analysis shows why.
+- **A decayed edge is often not caught.** 10% of decayed-edge projects still end *Survives*. A longer out-of-sample period or the lockbox is needed.
+- **PBO stays near 49–63% even with a strong edge.** It measures selection instability, not the existence of an edge.
 
 ---
 
 ## Limitations
 
-- **Only disclosed search is corrected.** Work done before uploading, in other tools or other browsers, is invisible unless declared.
-- **DSR treats effective trials as independent normal bets**, and which N to use is a judgement. The app shows the full sensitivity curve instead of choosing silently.
-- **The Reality Check and SPA test mean returns against cash**, even when selection used Sortino, Calmar or CAGR. SPA over-rejects under heavy negative skew.
-- **Purge and embargo lengths are judgement calls.** On daily, weakly dependent returns they change PBO little.
-- **The portfolio model is simple.** It uses close-to-close execution and linear costs with square-root impact, and does not model borrow, financing or capacity.
-- **Regimes and alternate universes are simplified.** Regime labels are simple causal rules, not a fitted model. Alternate universes use an equicorrelated parametric null.
-- **Families are limited to four price-based ones.** Value or fundamental families need data the tool does not have.
-- **Degrees of freedom, complexity and credibility scores are bookkeeping indices**, not statistical quantities.
-- **Power is limited at realistic sample sizes**, and one year of out-of-sample data cannot detect a decayed edge (see Calibration).
-- **The audit trail lives in browser storage.** The ledger, protocols, events and lockbox log can be cleared, but they can also be exported and imported.
+> **Corrections can only account for research that can be reconstructed or credibly disclosed.**
+
+**Solved or substantially improved in v4.1**
+
+- Search outside the tool can now be **declared** (with notes and time stamps) and is shown as a sensitivity, separately from observed search; re-runs never inflate the count.
+- Costs are no longer a single number: a **dynamic execution model** with impact, financing, borrow and liquidity limits, an evidence level per cost, and a **capacity** curve.
+- Results no longer have to be trusted from the author's browser: a **portable archive** that anyone can verify and re-run.
+- The path from data to verdict is explicit: **research lineage** with a hash chain.
+- Purge and embargo are configurable and checked for leakage over every split.
+- Four similar strategy families became **eight**, including cross-sectional and external-signal strategies.
+
+**Fundamentally unobservable** (no software can fix these)
+
+- **Undisclosed research.** Search that was neither recorded nor declared cannot be counted. It is shown as *possible*, never as a number.
+- **The true number of independent trials.** Effective trials are an estimate, bracketed, never observed.
+- **Whether declarations are honest.** A declaration is the researcher's word.
+- **The future.** No correction, calibration or lockbox can make live performance certain.
+- **Hidden flaws in uploaded data** (survivorship, restatements, vendor look-ahead).
+
+**Method limitations**
+
+- DSR treats effective trials as independent normal bets; the Reality Check and SPA test mean returns against cash; SPA over-rejects under heavy negative skew.
+- Purge and embargo lengths are judgement calls; PBO measures selection instability, not an economic edge.
+- The execution and capacity model uses inputs, not measurements: square-root impact, constant liquidity, no leverage, no intraday execution. Capacity figures are model-based estimates.
+- Fundamental strategies require external fundamental data, which the tool does not have and never fabricates.
+- Regimes are simple causal rules; alternate universes use an equicorrelated parametric null.
+- Scores, the complexity score, evidence-matrix levels and model-risk ratings are bookkeeping devices, not statistics.
+- Power is limited at realistic sample sizes. The audit trail lives in browser storage (exportable).
+
+Full list: [docs/LIMITATIONS.md](docs/LIMITATIONS.md) · [docs/MODEL-RISK.md](docs/MODEL-RISK.md).
 
 ---
 
@@ -231,11 +275,16 @@ Any static server works, and so does GitHub Pages. Web Workers need `http(s)://`
 - **Experiment ID** = SHA-256(software version, methodology version, dataset hash, configuration).
 - **Result digest**: re-running reproduces it exactly. Auditor → *Verify reproducibility* checks this in the app.
 - **Record integrity hash**: embedded in the HTML report and checkable in Auditor mode.
+- **Research archive**: verify anywhere, including a re-run of the results:
+
+```bash
+node scripts/verify-archive.js examples/example-archive.zip --rerun
+```
 
 Reproduce the bundled example from the command line:
 
 ```bash
-node scripts/build-examples.js   # writes examples/example-record.json and example-report.html
+node scripts/build-examples.js   # writes the example record, report and research archive
 ```
 
 See [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md).
@@ -246,13 +295,14 @@ See [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md).
 
 ```
 index.html            application shell
-ui/                   app.css (themes) · core.js (state, runner, run screen, palette) · views-*.js (22 sections) · boot.js
+ui/                   app.css (themes) · core.js (state, runner, run screen, palette) · views-*.js (24 sections) · boot.js
 stats.js              PSR/DSR, E[max], bootstrap, RC, SPA, step-down, CSCV (+ purged/embargoed), eigen, SHA-256
-engine.js             simulator, strategy families, sweeps, leakage checks, analysis, red team, families, portfolio
-research.js           cost model, landscape, regimes, rolling, walk-forward, Newey–West, alternate universes
+engine.js             simulator, strategy library, external signals, execution model, capacity, sweeps, leakage checks, analysis, red team, families, portfolio
+research.js           cost curve and evidence levels, landscape, regimes, rolling, walk-forward, Newey–West, alternate universes
 protocol.js           pre-registration, comparison, search budget, record integrity
-diligence.js          scores, degrees of freedom, provenance, "what would convince me", auditor, pipeline
-verdict.js            verdict rules and the three epistemic states
+diligence.js          scores, search ledger, evidence matrix, lineage, model risk, provenance, "what would strengthen", auditor, pipeline
+archive.js            portable research archive: ZIP, build, verify
+verdict.js            verdict rules, the three epistemic states and confidence
 data.js               CSV parsing and validation
 report.js             experiment ID, digest, JSON record, HTML report
 fool.js               "fool yourself" Monte Carlo
@@ -261,8 +311,9 @@ content.js            methodology text and calibration table shown in the app
 worker.js             background computation
 tests/                unit · cross-check (Python) · browser (Playwright) · calibration
 calibration/          measured calibration results
-examples/             sample CSVs, an example record and report
-docs/                 methodology, architecture, calibration, integrity, lockbox, auditor, red team, configuration, reproducibility, testing, diagrams
+examples/             sample CSVs (prices, returns, simulated signals), an example record, report and archive
+scripts/              build-examples.js · verify-archive.js
+docs/                 methodology, statistics, architecture, calibration, integrity, protocol, search ledger, execution & capacity, PBO, archive, model risk, strategies, lockbox, auditor, red team, configuration, reproducibility, limitations, testing, diagrams
 screenshots/          images used in this README
 ```
 
@@ -272,10 +323,11 @@ screenshots/          images used in this README
 
 | Suite | Count | Command |
 |---|---|---|
-| Unit, reference and property tests (node:test) | **134** | `npm test` |
-| Independent cross-check against NumPy / SciPy / statsmodels / pandas | **35** quantities | `npm run crosscheck` |
-| Browser suite (headless Chrome, Playwright) | **66** checks | `python3 -m http.server 8766 & npm run e2e` |
-| Monte Carlo calibration | **18** scenarios × 150 projects | `npm run calibrate` |
+| Unit, reference and property tests (node:test) | **175** | `npm test` |
+| Independent cross-check against NumPy / SciPy / statsmodels / pandas | **38** quantities | `npm run crosscheck` |
+| Browser suite (headless Chrome, Playwright) | **87** checks | `python3 -m http.server 8766 & npm run e2e` |
+| Monte Carlo calibration | **20** scenarios × 150 projects | `npm run calibrate` |
+| Archive verification with re-run | example archive | `node scripts/verify-archive.js examples/example-archive.zip --rerun` |
 
 - **Properties tested:**
   - more search never improves the evidence;
@@ -286,20 +338,29 @@ screenshots/          images used in this README
   - the lockbox cannot influence the winner;
   - UI state cannot change results;
   - purged CSCV with zero purge equals standard CSCV;
-  - the step-down bootstrap equals the single-step test for the winner.
+  - the step-down bootstrap equals the single-step test for the winner;
+  - no in-sample observation lies within purge/embargo of a test block (every split);
+  - costs rise monotonically with spread, slippage, impact and turnover; fills never exceed the participation limit;
+  - declarations never change the observed search, and the same experiment is never counted twice;
+  - a modified, missing or re-hashed archive file is detected; lineage replays reproduce every hash;
+  - no user-facing text claims proof, guarantees or a known number of trials.
 - **Browser checks:**
   - themes, the palette, and the RUNNING / COMPLETED / CANCELLED / FAILED states;
   - responsiveness during runs, Auditor mode, lockbox discipline;
-  - exports and tamper detection;
+  - exports, archive export / verify / tamper / missing file, lineage replay;
   - no horizontal overflow from 320 px to 1024 px, and zero console errors.
 
-CI runs the unit, cross-check and browser suites on every push. See [docs/TESTING.md](docs/TESTING.md).
+CI runs the unit, cross-check and browser suites, and verifies the example archive, on every push. See [docs/TESTING.md](docs/TESTING.md).
 
 ---
 
 ## Documentation
 
-[Methodology](docs/METHODOLOGY.md) · [Architecture](docs/ARCHITECTURE.md) · [Calibration](docs/CALIBRATION.md) · [Research integrity](docs/RESEARCH-INTEGRITY.md) · [Lockbox](docs/LOCKBOX.md) · [Auditor](docs/AUDITOR.md) · [Red team](docs/RED-TEAM.md) · [Configuration](docs/CONFIGURATION.md) · [Reproducibility](docs/REPRODUCIBILITY.md) · [Testing](docs/TESTING.md) · [Examples](examples/README.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[Methodology](docs/METHODOLOGY.md) · [Statistics](docs/STATISTICS.md) · [Architecture](docs/ARCHITECTURE.md) · [Protocol](docs/PROTOCOL.md) · [Search ledger](docs/SEARCH-LEDGER.md) · [Execution & capacity](docs/EXECUTION-AND-CAPACITY.md) · [PBO](docs/PBO.md) · [Research archive](docs/RESEARCH-ARCHIVE.md) · [Model risk](docs/MODEL-RISK.md) · [Strategies](docs/STRATEGIES.md) · [Limitations](docs/LIMITATIONS.md) · [Calibration](docs/CALIBRATION.md) · [Research integrity](docs/RESEARCH-INTEGRITY.md) · [Lockbox](docs/LOCKBOX.md) · [Auditor](docs/AUDITOR.md) · [Red team](docs/RED-TEAM.md) · [Configuration](docs/CONFIGURATION.md) · [Reproducibility](docs/REPRODUCIBILITY.md) · [Testing](docs/TESTING.md) · [Examples](examples/README.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
+## What changed in v4.1
+
+v4.1 hardens research integrity without a redesign: a search ledger that separates observed, declared and unknown search; eight modular strategy families with honest data requirements; a dynamic execution model, capacity analysis and break-even evidence levels; a portable, verifiable research archive; research lineage with a hash chain; configurable purged/embargoed PBO; an evidence matrix, verdict confidence, model risk and "What would strengthen this research?". The fragile verdict was renamed *Some evidence, but fragile*. Details in the [CHANGELOG](CHANGELOG.md).
 
 ## What changed from v3
 

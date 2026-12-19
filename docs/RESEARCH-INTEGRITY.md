@@ -32,19 +32,21 @@ The protocol receives an ID (`PR-` + 10 hex digits) and a SHA-256 hash over its 
 
 If the protocol content is edited after freezing, the hash check fails.
 
-## Research degrees of freedom (Integrity → Degrees of freedom)
+## Search ledger and degrees of freedom (Integrity → Search ledger)
 
-There are fourteen kinds of choice: strategy families, parameter ranges, parameter combinations, universes, time periods, lookbacks beyond the grid, rebalance frequency, cost assumptions, selection metrics, portfolio construction, weighting, validation methodology, re-optimisation schedule and out-of-sample choices. Each one is:
+Since v4.1 the search is kept in a **research search ledger** with three strictly separated kinds: **OBSERVED** (experiments recorded on this dataset, de-duplicated by ID), **DECLARED** (the researcher's own statements of extra alternatives, each with a note and a time stamp, labelled *User-declared, not independently verified*) and **UNKNOWN** (shown as "Possible", never given a probability).
 
-- **OBSERVED**: the tool saw the alternatives, as distinct settings recorded on this dataset in this browser;
-- **DECLARED**: the researcher stated how many alternatives were tried, here or elsewhere;
-- **UNKNOWN**: neither.
+> **Multiple-testing corrections only account for search that can be reconstructed or credibly disclosed.**
 
-`bits = Σ log₂(choices)` over every item except the combinations, which are already counted in N. The complexity index is `100 × (1 − e^(−bits/10))`. It is reported as a range: unknown items count as 1 alternative for the lower bound and 3 for the upper bound. Implicit trials are `N × 2^bits`.
+Fourteen dimensions are classified: strategy families, parameter ranges, parameter combinations, universes, time periods, lookbacks beyond the grid, rebalance schedule, cost assumptions, selection metrics, portfolio construction, weighting, validation method, re-optimisation schedule and out-of-sample choices.
 
-**This is a bookkeeping device, not an exact statistical quantity.** Choices are correlated and unequally consequential, and counting them as crossed overstates the search when they were not.
+The main corrections use the observed search only. Declared search is shown as a **sensitivity**: the deflated Sharpe recomputed at the lower and upper declared trial counts. If it would change the conclusion, the verdict's confidence drops and the requirement appears in "What would strengthen this research?".
 
-The search budget turns declarations into a lower bound (declared variants added) and an upper bound (alternatives multiplied) on the trial count. Effective trials are scaled by the current run's N_eff/N.
+The **Research Complexity Score** = 100 × (1 − e^(−bits/10)), with bits = Σ log₂(choices) split into observed, declared and unknown parts, reported as a range.
+
+> **This is a diagnostic bookkeeping measure, not a statistical quantity and not an estimate of the true number of independent trials.**
+
+Full rules, including how v4 declaration totals are migrated without double counting: [SEARCH-LEDGER.md](SEARCH-LEDGER.md).
 
 ## Research replay (Overview → Research replay)
 
@@ -60,10 +62,19 @@ The replay steps through the events in order (play, previous/next, arrow keys), 
   - dataset, configuration, seeds and methodology settings;
   - every statistic, the PBO designs, step-down and methods agreement;
   - the cost model, provenance and degrees of freedom;
-  - "what would convince me", families and portfolio (if run), red team, scores, auditor checklist and verdict;
+  - "what would strengthen this research", families and portfolio (if run), red team, scores, auditor checklist and verdict;
+  - (v4.1) execution-cost evidence levels, capacity, search-ledger summary, evidence matrix, model-risk ratings, the lineage hash and the verdict's confidence;
   - an **integrity hash** over its canonical JSON.
 
   Keys with undefined values are skipped exactly as JSON does, so a record verifies after any JSON round trip.
+
+## Research lineage (Integrity → Research lineage)
+
+Eleven stages, DATASET → PROTOCOL → SEARCH SPACE → VARIANTS → WINNER → SELECTION CORRECTION → ROBUSTNESS → RED TEAM → LOCKBOX → OOS → FINAL VERDICT, each with its inputs, outputs, configuration, time stamp, the responsible calculation and a hash chained to the stage before (SHA-256 of the parent hash and the canonical stage content; time stamps excluded). A replay re-runs the experiment and checks every stage hash. Lineage is the landing view of Auditor mode.
+
+## Portable research archive
+
+One experiment with its protocol, search ledger, dataset manifest, results, audit, calibration, report and SHA-256 hashes, as a ZIP that anyone can verify in the app or with `node scripts/verify-archive.js`. See [RESEARCH-ARCHIVE.md](RESEARCH-ARCHIVE.md).
 
 ## Provenance (Integrity → Data provenance)
 

@@ -1,8 +1,8 @@
 {
   "seedsPerScenario": 150,
   "bootstrap": 300,
-  "version": "4.0.0",
-  "methodology": "M4.0",
+  "version": "4.1.0",
+  "methodology": "M4.1",
   "results": {
     "null": {
       "name": "No edge: 71 MA variants, 10 years",
@@ -695,50 +695,50 @@
       "meanWinnerSharpe": 0.6715701559401838
     },
     "families": {
-      "name": "Multiple strategy families, no edge: 4 families pooled",
+      "name": "Multiple strategy families, no edge: 6 families pooled",
       "seeds": 150,
       "truthN": null,
       "edge": false,
-      "verdictError": 0.05333333333333334,
+      "verdictError": 0.04666666666666667,
       "falseSurvives": 0,
-      "falseFragile": 0.05333333333333334,
+      "falseFragile": 0.04666666666666667,
       "power": null,
-      "inconclusive": 0.6066666666666667,
-      "methodsDisagree": 0.06,
+      "inconclusive": 0.6866666666666666,
+      "methodsDisagree": 0.05333333333333334,
       "epistemic": {
         "skill": 0,
-        "insufficient": 0.6133333333333333,
-        "against": 0.38666666666666666
+        "insufficient": 0.68,
+        "against": 0.32
       },
       "plateauShare": 0,
       "rates": {
-        "naivePSR": 0.84,
+        "naivePSR": 0.8466666666666667,
         "naivePSRnormal": 0.84,
-        "dsrAggressive": 0.06,
-        "dsrCentral": 0.006666666666666667,
+        "dsrAggressive": 0.07333333333333333,
+        "dsrCentral": 0.013333333333333334,
         "dsrConservative": 0,
         "dsrRawN": 0,
         "realityCheck": 0.04,
-        "spa": 0.04666666666666667,
+        "spa": 0.04,
         "bootstrap": 0.04,
         "stepdown": 0.04,
-        "pboAtLeastHalf": 0.5333333333333333,
-        "pboPurgedAtLeastHalf": 0.5666666666666667,
-        "oosPositive": 0.4533333333333333
+        "pboAtLeastHalf": 0.5466666666666666,
+        "pboPurgedAtLeastHalf": 0.5466666666666666,
+        "oosPositive": 0.44666666666666666
       },
       "verdicts": {
         "survives": 0,
-        "fragile": 0.05333333333333334,
-        "unproven": 0.6066666666666667,
-        "luck": 0.34
+        "fragile": 0.04666666666666667,
+        "unproven": 0.6866666666666666,
+        "luck": 0.26666666666666666
       },
       "nEffMedian": {
-        "aggressive": 6.275862603521912,
-        "central": 18.332933927408654,
-        "conservative": 37,
-        "implied": 57.15787148589635
+        "aggressive": 5.457589611332769,
+        "central": 16.170286060712883,
+        "conservative": 33,
+        "implied": 58.784461126449784
       },
-      "meanWinnerSharpe": 0.6766276355394475
+      "meanWinnerSharpe": 0.6814803109114677
     },
     "costs_high": {
       "name": "High transaction costs: trend 35%/yr at 30 bps",
@@ -785,6 +785,98 @@
         "implied": 6.5395118694135075
       },
       "meanWinnerSharpe": 1.1526733456628813
+    },
+    "costs_low": {
+      "name": "Low transaction costs: trend 35%/yr at 0 bps",
+      "seeds": 150,
+      "truthN": null,
+      "edge": true,
+      "verdictError": 0,
+      "falseSurvives": null,
+      "falseFragile": null,
+      "power": 0.8933333333333333,
+      "inconclusive": 0.10666666666666667,
+      "methodsDisagree": 0.06,
+      "epistemic": {
+        "skill": 0.18666666666666668,
+        "insufficient": 0.7933333333333333,
+        "against": 0.02
+      },
+      "plateauShare": 0.64,
+      "rates": {
+        "naivePSR": 0.9933333333333333,
+        "naivePSRnormal": 0.9933333333333333,
+        "dsrAggressive": 0.9266666666666666,
+        "dsrCentral": 0.8466666666666667,
+        "dsrConservative": 0.7666666666666667,
+        "dsrRawN": 0.44,
+        "realityCheck": 0.8666666666666667,
+        "spa": 0.8933333333333333,
+        "bootstrap": 0.8533333333333334,
+        "stepdown": 0.8533333333333334,
+        "pboAtLeastHalf": 0.6066666666666667,
+        "pboPurgedAtLeastHalf": 0.6266666666666667,
+        "oosPositive": 0.74
+      },
+      "verdicts": {
+        "survives": 0.18666666666666668,
+        "fragile": 0.7066666666666667,
+        "unproven": 0.10666666666666667,
+        "luck": 0
+      },
+      "nEffMedian": {
+        "aggressive": 2.505267571627064,
+        "central": 5.331152619482049,
+        "conservative": 8,
+        "implied": 6.482463119643525
+      },
+      "meanWinnerSharpe": 1.2320156902937542
+    },
+    "exec_capacity": {
+      "name": "Execution model at scale: trend 35%/yr, $1bn capital, $200m ADV, impact and financing",
+      "seeds": 150,
+      "truthN": null,
+      "edge": true,
+      "verdictError": 0.03333333333333333,
+      "falseSurvives": null,
+      "falseFragile": null,
+      "power": 0.7333333333333333,
+      "inconclusive": 0.23333333333333334,
+      "methodsDisagree": 0.15333333333333332,
+      "epistemic": {
+        "skill": 0.25333333333333335,
+        "insufficient": 0.6466666666666666,
+        "against": 0.1
+      },
+      "plateauShare": 0.8666666666666667,
+      "rates": {
+        "naivePSR": 0.8333333333333334,
+        "naivePSRnormal": 0.84,
+        "dsrAggressive": 0.7666666666666667,
+        "dsrCentral": 0.7333333333333333,
+        "dsrConservative": 0.7133333333333334,
+        "dsrRawN": 0.08666666666666667,
+        "realityCheck": 0.6,
+        "spa": 0.64,
+        "bootstrap": 0.62,
+        "stepdown": 0.62,
+        "pboAtLeastHalf": 0.32666666666666666,
+        "pboPurgedAtLeastHalf": 0.34,
+        "oosPositive": 0.6266666666666667
+      },
+      "verdicts": {
+        "survives": 0.25333333333333335,
+        "fragile": 0.48,
+        "unproven": 0.23333333333333334,
+        "luck": 0.03333333333333333
+      },
+      "nEffMedian": {
+        "aggressive": 1.2555551356367154,
+        "central": 1.674640915428382,
+        "conservative": 2,
+        "implied": 2.150255618303074
+      },
+      "meanWinnerSharpe": 0.847269943159984
     },
     "regime_edge": {
       "name": "Regime-dependent edge: trend 35%/yr only in the first 60% of time",

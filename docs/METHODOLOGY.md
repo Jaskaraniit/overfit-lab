@@ -1,6 +1,6 @@
 # Statistical methodology
 
-Overfit Lab v4 · methodology version **M4.0**. Every number shown in the app comes from one of the procedures below. Thresholds are named constants (`verdict.js`, `research.js`, `diligence.js`); nothing is tuned to make a strategy pass.
+Overfit Lab v4.1 · methodology version **M4.1**. Every number shown in the app comes from one of the procedures below. Thresholds are named constants (`verdict.js`, `research.js`, `diligence.js`); nothing is tuned to make a strategy pass.
 
 All Sharpe ratios are computed per period and annualised by √(periods per year) for display. Kurtosis is raw (3 = normal). Returns are simple returns net of costs unless stated otherwise.
 
@@ -76,7 +76,9 @@ There are four decisions at 5%: DSR (central N), Reality Check, SPA and step-dow
 
 The selection metric (Sharpe, Sortino, Calmar or CAGR) is the one used for the search, and block statistics compose exactly.
 
-**PBO measures instability caused by selecting among variants. PBO is not an independent test for the existence of an economic edge.** A strong common edge keeps PBO near 50%, because every variant earns. Calibration shows 57% with a real 35%/yr trend.
+> **PBO measures selection instability under the chosen validation procedure. It does not directly prove whether an economic edge exists.**
+
+A strong common edge keeps PBO near 50%, because every variant earns. Calibration shows 57% with a real 35%/yr trend.
 
 ### Purged and embargoed CSCV (v4)
 
@@ -85,17 +87,17 @@ Serially dependent returns leak information from a test block into adjacent trai
 - **purge**: drop the last `purge` observations if block b+1 is a test block, and the first `purge` if block b−1 is a test block;
 - **embargo**: drop a further `embargo` observations at the start of a train block that follows a test block.
 
-Test blocks are never trimmed. The defaults are purge = ⌈T^⅓⌉ (the bootstrap block length) and embargo = ⌈1% of T⌉, López de Prado's rule of thumb. Four designs are reported: standard, purged, embargoed, and purged + embargoed. If the conclusion (PBO above or below 50%) differs between designs, the app says so and the verdict becomes more cautious. With purge = embargo = 0 the result equals standard CSCV exactly, and an independent NumPy implementation agrees on all four designs.
+Test blocks are never trimmed. The defaults are purge = ⌈T^⅓⌉ (the bootstrap block length) and embargo = ⌈1% of T⌉, López de Prado's rule of thumb. Four designs are reported: standard, purged, embargoed, and purged + embargoed. If the conclusion (PBO above or below 50%) differs between designs, the app says **"Validation methodology changes the conclusion."** and the verdict becomes more cautious. Since v4.1 purge and embargo are configurable in the PBO view and recorded in the configuration; `stats.cscvLayout` exposes the exact ranges each split uses, and a test checks every split for leakage. Details: [PBO.md](PBO.md). With purge = embargo = 0 the result equals standard CSCV exactly, and an independent NumPy implementation agrees on all four designs.
 
 ## 6. Minimum track record length and the Lo adjustment
 
-MinTRL is the number of periods needed for PSR(SR\*) ≥ 95% at the observed Sharpe, skew and kurtosis. It is reported against 0 and against the luck benchmark SR₀. "What would convince me?" uses it at the haircut Sharpe to state how much unseen data would be needed. The Lo (2002) annualisation for autocorrelated returns is reported for reference.
+MinTRL is the number of periods needed for PSR(SR\*) ≥ 95% at the observed Sharpe, skew and kurtosis. It is reported against 0 and against the luck benchmark SR₀. "What would strengthen this research?" uses it at the haircut Sharpe to state how much unseen data would be needed. The Lo (2002) annualisation for autocorrelated returns is reported for reference.
 
 ## 7. Robustness analytics
 
 - **Parameter Stability Score** = 100 × (½·clamp(ratio, 0, 1) + ½·topShare). Here ratio = median of the winner's grid neighbours (radius 1) ÷ winner, and topShare = the share of those neighbours in the grid's top quartile. Moran's I (winner cell excluded) measures spatial structure. The classes are: no positive region · unstable/random (I < 0.2) · narrow peak (ratio < 0.5) · moderate (< 0.8) · stable plateau. A plateau appears in 2–7% of no-edge searches, so **a plateau is necessary, not sufficient**. The UI also marks the plateau region (cells ≥ 80% of the winner, connected to it) and unstable cells (more than 2.5× the grid's median neighbour difference). These are descriptive aids only.
 - **Metric robustness**: winner and DSR under each selection metric. *Survives* needs 75% agreement (3 of 4), because CAGR rewards leverage and can disagree for reasons unrelated to skill.
-- **Execution costs**: explicit cost = commission + fees + ½ spread; implicit cost = slippage + k·σ_daily·√(position / ADV) (square-root impact). A stress curve over 0–100 bps gives an interpolated break-even Sharpe and the cost at which DSR falls below 95%.
+- **Execution costs (v4.1)**: a linear cost, or a dynamic execution model: commission + fees + ½ spread + slippage per unit traded, square-root impact k·σ_{t−1}·√(capital·Δ/ADV)·Δ, financing on long exposure, borrow on short exposure, interest on idle cash, borrow availability and a participation cap with partial fills. The winner's costs are decomposed (explicit, slippage, impact, carry). A stress curve over 0–100 bps gives the break-even Sharpe, the cost at which DSR falls below 95%, and an **evidence level per cost** (STRONG DSR ≥ 95% · CONDITIONAL 80–95% · WEAK 50–80% with Sharpe > 0 · FAILS). **Capacity**: the winner re-run at capital $100k–$10bn (model-based estimate). Details: [EXECUTION-AND-CAPACITY.md](EXECUTION-AND-CAPACITY.md).
 - **Regimes** (causal, computed from the equal-weight market with information up to t−1):
   - bull/bear: sign of the trailing 126-period return;
   - high/low volatility: 63-period volatility vs the median of all earlier values;
@@ -109,7 +111,7 @@ MinTRL is the number of periods needed for PSR(SR\*) ≥ 95% at the observed Sha
 
 ## 8. Families and portfolios (v4)
 
-- **Strategy families**: moving-average trend, time-series momentum, Bollinger mean reversion and volatility timing are swept on the same data and warm-up. Each family winner is deflated by its own family's effective trials and by **all families pooled**, and a pooled bootstrap max-Sharpe p-value is given. When families differ genuinely in true Sharpe, the cross-sectional variance V makes the pooled DSR very strict; the null-variance version (V = 1/(T−1)) is shown beside it. *Value and fundamental families need data this tool does not have.*
+- **Strategy families**: moving-average trend, time-series momentum, Bollinger mean reversion, volatility timing, Donchian breakout and volatility-scaled momentum (plus cross-sectional momentum with 3+ assets and an external-signal family when the user supplies signal data) are swept on the same data and warm-up ([STRATEGIES.md](STRATEGIES.md)). Each family winner is deflated by its own family's effective trials and by **all families pooled**, and a pooled bootstrap max-Sharpe p-value is given. When families differ genuinely in true Sharpe, the cross-sectional variance V makes the pooled DSR very strict; the null-variance version (V = 1/(T−1)) is shown beside it. *Fundamental strategies require external fundamental data*: the external-signal family uses only what the user uploads, date-aligned and lagged, and never imputed.
 - **Portfolio-level overfitting**: the candidates are each family's winner plus the best variants of distinct correlation clusters (up to 8). The app reports:
   - the correlation matrix in cluster order;
   - the equal-weight portfolio, its diversification ratio and effect;
@@ -136,7 +138,7 @@ Rules are applied in order (thresholds in `verdict.js`):
    - the multiple-testing methods agree.
 
    If all hold, the verdict is **Survives**. It is provisional while the lockbox is sealed.
-4. Otherwise, any of DSR central ≥ 95%, SPA ≤ 0.05 or bootstrap ≤ 0.05 gives **Real edge, but fragile**.
+4. Otherwise, any of DSR central ≥ 95%, SPA ≤ 0.05 or bootstrap ≤ 0.05 gives **Some evidence, but fragile**.
 5. Else **Not proven**.
 
 These map onto **three fundamental states**:
@@ -145,7 +147,29 @@ These map onto **three fundamental states**:
 - **INSUFFICIENT EVIDENCE**: Fragile or Not proven. "I don't know" is a legitimate answer.
 - **EVIDENCE AGAINST**: Most likely luck, or unseen-data PSR(0) < 5%. Evidence against a claim is not proof that no edge exists.
 
+**Confidence (v4.1).** The verdict carries a qualitative confidence, HIGH, MODERATE or LOW, starting at HIGH and falling one level for each reason the conclusion depends on a modelling choice: the multiple-testing methods disagree; the PBO conclusion depends on the validation design; the DSR crosses 95% within the effective-trials bracket; counting the user-declared search would change the conclusion; significance is lost within twice the assumed cost; the lockbox is still sealed; neither significance nor evidence against. Each reason is shown. Confidence is about the verdict, **not a probability that the strategy works**.
+
+## 10a. Evidence matrix (v4.1)
+
+Nine categories, each STRONG / MODERATE / WEAK / UNKNOWN by a documented rule (`diligence.evidenceMatrix`):
+
+| Category | STRONG | MODERATE | WEAK | UNKNOWN |
+|---|---|---|---|---|
+| Data integrity | score ≥ 90 | ≥ 60 | below | — |
+| Selection robustness | score ≥ 70 | ≥ 50 | below | — |
+| Out-of-sample evidence | unseen PSR(0) ≥ 95% | ≥ 80% | below | no unseen data |
+| Parameter stability | stable plateau | moderate | narrow peak / unstable | no grid |
+| Cost robustness | still STRONG at 2× cost (or +10 bps) | STRONG or CONDITIONAL at the assumed cost | below | net returns uploaded |
+| Research disclosure | protocol frozen first, no deviations, nothing unknown | protocol, or ≤ 3 unknown | otherwise, or any deviation | — |
+| Reproducibility | digest reproduced (and archive not failed) | — | mismatch or failed archive | not verified |
+| Lockbox integrity | opened once after the research | — | reused or research after opening | sealed / none |
+| Statistical agreement | all methods significant | methods disagree | none significant | — |
+
+UNKNOWN means the evidence does not exist yet, not that it is bad.
+
 ## 11. Credibility scores (rule-based, 0–100)
+
+> **Diagnostic score — not a probability and not a statistical quantity.**
 
 The scores are context for the verdict, never part of it. Each comes with its components, and the dashboard explains why a score changed since the previous experiment.
 
@@ -166,3 +190,7 @@ The scores are context for the verdict, never part of it. Each comes with its co
 - Purge and embargo lengths are judgement calls.
 - Regime labels are simple causal rules, not a fitted regime model.
 - The degrees-of-freedom complexity and the credibility scores are bookkeeping indices, **not exact statistical quantities**.
+- The execution and capacity model is a model with user inputs; capacity figures are model-based estimates.
+- Declared search is the researcher's word; unknown search cannot be measured.
+
+See [LIMITATIONS.md](LIMITATIONS.md) for the full list, and [MODEL-RISK.md](MODEL-RISK.md) for how each assumption is rated per experiment.

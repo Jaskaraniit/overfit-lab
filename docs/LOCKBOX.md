@@ -14,6 +14,7 @@ The lockbox is the final stretch of data, after the out-of-sample period, that n
 
 ## Reading the result
 
-- **Sealed**: the verdict is *provisional*, and "What would convince me?" asks for the lockbox to be opened once, when the research is final.
+- **Sealed**: the verdict is *provisional*, and "What would strengthen this research?" asks for the lockbox to be opened once, when the research is final.
 - **Opened once, positive**: the strongest piece of evidence the process can produce, provided the lockbox is long enough. The lockbox-length check compares it with the minimum track record at the haircut Sharpe.
+- **Evidence matrix**: *Lockbox integrity* is UNKNOWN while sealed (discipline intact, final test not run), STRONG once opened once after the research, WEAK if reused or researched after opening. The lineage records the LOCKBOX stage with its data hash and opening time.
 - **Opened, negative or reused**: a lockbox can be used only once. A failed lockbox cannot be re-tested; only a new, independent period can.
