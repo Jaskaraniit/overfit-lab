@@ -1,535 +1,126 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Backtest overfitting lab</title>
-<meta name="claude:search" content="A statistical due-diligence terminal for quantitative research: it asks whether the whole research process behind a backtest can be trusted. It runs or ingests a strategy search, charges the winner for the search with deflated Sharpe, Reality Check, SPA and bootstrap tests, maps the parameter landscape, red-teams the result, runs null simulations, tracks pre-registered protocols and declared research choices, and produces auditable reports. Dark research-terminal look with dense charts, a research pipeline and an auditor mode.">
+<title>Overfit Lab</title>
+<meta name="description" content="Overfit Lab v4 — statistical due diligence for quantitative research. Did I discover an edge, or did my research process manufacture one?">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%2314171c'/%3E%3Cpath d='M4 25c5 0 6-15 12-15s7 15 12 15' fill='none' stroke='%23e7e9ed' stroke-width='2'/%3E%3Cpath d='M23 6v20' stroke='%23d9a74a' stroke-width='2.4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:dark;--bg:light-dark(#f2f1ed,#0b0d10);--panel:light-dark(#fff,#111419);--panel2:light-dark(#e8e6e0,#181c22);--ink:light-dark(#15171a,#e7e5df);--mute:light-dark(#5f6168,#8c919a);--rule:light-dark(#d9d6cf,#222730);--faint:light-dark(#b5b2aa,#3a404a);--hot:light-dark(#2a3340,#cfd5de);--bad:light-dark(#c2331b,#ff5d47);--good:light-dark(#1f7a55,#4cc38a);--warn:light-dark(#9a6400,#e2a845);--cool:light-dark(#3d5f80,#7fa3c7);--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;background-image:linear-gradient(var(--rule) 1px,transparent 1px),linear-gradient(90deg,var(--rule) 1px,transparent 1px);background-size:48px 48px;background-attachment:fixed;background-position:-1px -1px}
-body::before{content:"";position:fixed;inset:0;background:var(--bg);opacity:.92;z-index:-1}
-h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em;line-height:1.15}h1{font-size:clamp(24px,3vw,32px)}h2{font-size:clamp(20px,2.4vw,26px)}h3{font-size:15px}
-.num,.mono,td.n,b.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.mute{color:var(--mute)}.small{font-size:13px}.good{color:var(--good)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-code{font-family:var(--mono);font-size:.9em;background:var(--panel2);padding:1px 5px;border-radius:2px;overflow-wrap:anywhere}
-button,select,input,textarea{font:inherit;color:inherit}:focus-visible{outline:2px solid var(--cool);outline-offset:2px}[hidden]{display:none!important}
-pre,.scroll{overflow-x:auto}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media(max-width:640px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td,.stack th{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:8.5em!important;text-align:start!important}.stack td::before,.stack th::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;white-space:normal;color:var(--mute);font-weight:400;font-family:"IBM Plex Sans",sans-serif}.stack td:empty{display:none}}
-</style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack tbody td:not([data-l]),.stack tbody th:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').tHead?.rows[0]?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<script>
+  // Apply the saved theme, motion and density before first paint (no flash).
+  (function () {
+    try {
+      var s = JSON.parse(localStorage.getItem('overfitlab.settings.v4') || '{}');
+      var r = document.documentElement;
+      r.dataset.theme = s.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      if (s.motion) r.dataset.motion = s.motion;
+      if (s.density) r.dataset.density = s.density;
+    } catch (e) { /* storage unavailable: keep defaults */ }
+  })();
+</script>
+<link rel="stylesheet" href="ui/app.css">
 </head>
-<body>
+<body data-mode="researcher">
+<a class="sr" href="#main">Skip to content</a>
 
-<style>
-.bar{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
-.bar>div{display:flex;align-items:center;gap:10px 14px;padding:10px 16px;flex-wrap:wrap}
-.brand{font-family:var(--mono);font-weight:600;font-size:13px;letter-spacing:.08em}
-.brand span{color:var(--mute);font-weight:400;letter-spacing:0;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;margin-left:8px}
-.status{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;border:1px solid var(--rule);padding:3px 8px;border-radius:2px;max-width:100%}
-.status i{width:7px;height:7px;border-radius:50%;background:var(--mute);flex:none}
-.status[data-s=RUNNING] i{background:var(--warn);animation:pulse 1s infinite}.status[data-s=COMPLETED] i{background:var(--good)}.status[data-s=FAILED] i{background:var(--bad)}.status[data-s=CANCELLED] i{background:var(--mute)}
-.status span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@keyframes pulse{50%{opacity:.3}}
-.spacer{flex:1}
-.mode{display:flex;border:1px solid var(--rule);border-radius:2px}.mode button{border:0;background:none;padding:6px 10px;font-size:12px;font-family:var(--mono);cursor:pointer;min-height:32px}.mode button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.kbtn{border:1px solid var(--rule);background:var(--panel);padding:5px 9px;font-family:var(--mono);font-size:12px;cursor:pointer;border-radius:2px;min-height:32px}
-.xbtn{border:1px solid var(--bad);color:var(--bad);background:none;padding:4px 9px;font-family:var(--mono);font-size:12px;cursor:pointer;border-radius:2px;min-height:30px}
-.vpill{font-family:var(--mono);font-size:12px;padding:3px 8px;border:1px solid var(--rule);border-radius:2px}
-.vpill[data-k=luck]{color:var(--bad);border-color:var(--bad)}.vpill[data-k=unproven]{color:var(--warn);border-color:var(--warn)}.vpill[data-k=survives]{color:var(--good);border-color:var(--good)}.vpill[data-k=fragile]{color:var(--warn);border-color:var(--warn)}
-.prog{height:2px;position:relative}
-@media(max-width:1000px){.bar{position:relative}.bar>div{padding:8px 12px;gap:8px}.brand span{display:none}.status{order:5;flex:1 1 100%}}.prog i{position:absolute;left:0;top:0;height:2px;width:0;background:var(--warn);transition:width .15s}
-</style>
-<header class="bar">
-  <div>
-    <div class="brand">OVERFIT LAB<span>statistical due diligence for quantitative research</span></div>
-    <div class="spacer"></div>
-    <div class="status" id="status" data-s="RUNNING" role="status"><i></i><span id="statusText">RUNNING · starting</span></div>
-    <button class="xbtn" id="cancel" type="button" hidden>Cancel</button>
-    <span class="vpill" id="vpill">—</span>
-    <span class="mono small mute" id="expid"></span>
-    <div class="mode" role="group" aria-label="Mode"><button type="button" data-mode="researcher" aria-pressed="true">Researcher</button><button type="button" data-mode="auditor" aria-pressed="false">Auditor</button></div>
-    <button class="kbtn" id="kbtn" type="button" aria-label="Open command palette">⌘K</button>
+<header class="top">
+  <div class="row">
+    <button class="btn sm ghost menu" id="menuBtn" aria-controls="rail" aria-expanded="false" aria-label="Open sections">☰</button>
+    <a class="brand" href="#dashboard" aria-label="Overfit Lab home">
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="3" fill="var(--ink)"/><path d="M4 25c5 0 6-15 12-15s7 15 12 15" fill="none" stroke="var(--bg)" stroke-width="2"/><path d="M23 6v20" stroke="var(--accent)" stroke-width="2.4"/></svg>
+      <span><b>OVERFIT LAB</b><small>v4 · quant research due diligence</small></span>
+    </a>
+    <span class="chipx hide-sm" title="Experiment ID: a hash of software version, methodology, dataset and configuration"><span class="lbl">EXP</span><span id="expid">—</span></span>
+    <span class="chipx st" id="status" data-s="READY" role="status" aria-live="polite"><i></i><span class="txt" id="statusText">READY</span></span>
+    <button class="btn sm danger" id="cancelBtn" hidden>Cancel</button>
+    <span class="chipx vp" id="vpill" data-k="" title="Final verdict">—</span>
+    <span class="modebadge">AUDITOR MODE</span>
+    <span class="spacer"></span>
+    <div class="tools">
+      <div class="seg hide-md" role="group" aria-label="Theme" id="themeSeg">
+        <button data-theme="light" aria-pressed="false" title="Research Light">Light</button><button data-theme="dark" aria-pressed="false" title="Research Dark">Dark</button><button data-theme="graphite" aria-pressed="false" title="Graphite / high contrast">Graphite</button>
+      </div>
+      <div class="seg" role="group" aria-label="Mode" id="modeSeg">
+        <button data-mode="researcher" aria-pressed="true">Researcher</button><button data-mode="auditor" aria-pressed="false">Auditor</button>
+      </div>
+      <button class="btn sm" id="palBtn" aria-label="Command palette (Ctrl or Cmd + K)"><span class="k">⌘K</span></button>
+      <button class="btn sm" id="setBtn" aria-label="Settings">⚙</button>
+    </div>
   </div>
-  <div class="prog" aria-hidden="true"><i id="prog"></i></div>
+  <div class="hair"><i id="hair"></i></div>
 </header>
 
-<style>
-.shell{display:grid;grid-template-columns:210px minmax(0,1fr);max-width:1500px;margin:0 auto}
-.side{position:sticky;top:58px;align-self:start;height:calc(100vh - 58px);overflow-y:auto;padding:18px 12px 30px 16px;border-right:1px solid var(--rule)}
-.side h4{margin:16px 0 6px;font:600 11px var(--mono);letter-spacing:.08em;color:var(--mute)}.side h4:first-child{margin-top:0}
-.side a{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--mute);text-decoration:none;padding:6px 8px;font-size:14px;border-left:2px solid transparent;min-height:34px}
-.side a:hover{color:var(--ink)}.side a[aria-current=page]{color:var(--ink);border-left-color:var(--ink);background:var(--panel)}
-.side a em{font:normal 11px var(--mono);color:var(--mute)}
-.side a em.bad{color:var(--bad)}.side a em.warn{color:var(--warn)}.side a em.good{color:var(--good)}
-main{padding:22px clamp(14px,2.6vw,34px) 80px}
-@media(max-width:1000px){.shell{grid-template-columns:minmax(0,1fr)}.side{position:sticky;top:0;z-index:20;height:auto;display:flex;gap:2px;overflow-x:auto;padding:6px 10px;border-right:0;border-bottom:1px solid var(--rule);background:var(--bg);scrollbar-width:none}.side::-webkit-scrollbar{display:none}.side h4{display:none}.side a{flex:none;border-left:0;border-bottom:2px solid transparent;padding:6px 10px}.side a[aria-current=page]{border-bottom-color:var(--ink);background:none}.side a em{display:none}}
-</style>
 <div class="shell">
-<nav class="side" id="nav" aria-label="Sections">
-  <h4>OVERVIEW</h4><a href="#dashboard">Dashboard</a><a href="#replay">Replay experiment</a>
-  <h4>EVIDENCE</h4><a href="#selection">Selection adjustment <em id="n-sel"></em></a><a href="#chance">Could it be chance? <em id="n-ch"></em></a>
-  <h4>ROBUSTNESS</h4><a href="#redteam">Attack this research <em id="n-rt"></em></a><a href="#landscape">Parameter landscape <em id="n-ls"></em></a><a href="#regimes">Regimes &amp; rolling</a><a href="#costs">Cost stress <em id="n-co"></em></a><a href="#metrics">Selection metrics <em id="n-me"></em></a>
-  <h4>PROCESS</h4><a href="#lockbox">Forward &amp; lockbox <em id="n-lb"></em></a><a href="#budget">Search budget</a><a href="#protocol">Protocol <em id="n-pr"></em></a><a href="#audit">Audit <em id="n-au"></em></a>
-  <h4>LAB</h4><a href="#setup">Setup</a><a href="#fool">Fool yourself</a><a href="#experiments">Experiments</a><a href="#report">Report</a><a href="#method">Methodology</a>
-</nav>
-<main>
+  <nav class="rail" id="rail" aria-label="Sections"></nav>
+  <main id="main" tabindex="-1"></main>
+</div>
 
-<style>
-.view{animation:fade .18s ease}@keyframes fade{from{opacity:.4}}
-.vh{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:6px}
-.lede{max-width:78ch;margin:6px 0 20px;color:var(--mute)}
-.sec{margin-top:30px}.sec>h2,.sec>h3{margin-bottom:6px}
-.pane{background:var(--panel);border:1px solid var(--rule);padding:14px 16px}
-.pane>h3{margin-bottom:2px}.pane>.cap{margin:0 0 10px;font-size:13px;color:var(--mute)}
-.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-@media(max-width:900px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
-canvas{display:block;width:100%;touch-action:pan-y}.c1{height:300px}.c2{height:240px}.c3{height:360px}.c4{height:180px}
-table.t{width:100%;border-collapse:collapse;font-size:14px}
-table.t th,table.t td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--rule);vertical-align:top}
-table.t thead th{font:500 11px var(--mono);letter-spacing:.04em;color:var(--mute);border-bottom:1px solid var(--faint);text-transform:uppercase}
-table.t td.n,table.t th.n{text-align:right;white-space:nowrap}
-table.t tr.hl>*{background:var(--panel2)}
-.tag{display:inline-block;font:500 11px var(--mono);padding:1px 6px;border:1px solid currentColor;border-radius:2px;white-space:nowrap}
-.tag.pass{color:var(--good)}.tag.fail{color:var(--bad)}.tag.warn,.tag.pending{color:var(--warn)}.tag.na{color:var(--mute)}
-.btn{min-height:40px;padding:8px 16px;border:1px solid var(--rule);background:var(--panel2);cursor:pointer;font-size:14px;border-radius:2px}
-.btn:hover{border-color:var(--ink)}.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}.btn:disabled{opacity:.45;cursor:not-allowed}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.note{border-left:3px solid var(--warn);padding:8px 12px;background:var(--panel);font-size:14px;margin:10px 0}
-.note.bad{border-left-color:var(--bad)}.note.info{border-left-color:var(--cool)}
-.cht-tip{position:fixed;z-index:60;pointer-events:none;display:none;background:var(--panel);border:1px solid var(--faint);padding:8px 10px;font:12px/1.45 var(--mono);max-width:320px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
-.cht-tip .h{color:var(--mute);margin-bottom:3px}.cht-tip i{display:inline-block;width:9px;height:3px;margin-right:6px;vertical-align:middle}.cht-tip p{margin:4px 0 0;font-family:"IBM Plex Sans";white-space:normal}
-.f{display:flex;flex-direction:column;gap:5px}.f label,.f .lab{font-size:12px;color:var(--mute);display:flex;justify-content:space-between;gap:8px;font-family:var(--mono)}
-.f output{color:var(--ink)}
-.f select,.f input[type=number],.f input[type=text],.f textarea{min-height:40px;padding:7px 9px;border:1px solid var(--rule);border-radius:2px;background:var(--panel2);font-size:16px;width:100%}
-.f input[type=range]{width:100%;accent-color:var(--ink);min-height:30px}
-.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 18px}
-.seg{display:flex;border:1px solid var(--rule);border-radius:2px;overflow:hidden}.seg button{flex:1;min-height:40px;border:0;background:var(--panel2);cursor:pointer;font-size:13px;padding:6px 8px}.seg button+button{border-left:1px solid var(--rule)}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.hint{font-size:12px;color:var(--mute)}
-.list{display:flex;flex-direction:column}
-.list>div{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--rule);align-items:start}
-.list i{font-style:normal;font-weight:700;font-family:var(--mono)}.list .pass i{color:var(--good)}.list .warn i{color:var(--warn)}.list .fail i{color:var(--bad)}.list .na i{color:var(--mute)}
-.list b{display:block;font-weight:600}.list span.d{font-size:13px;color:var(--mute);display:block}.list .v{font:12px var(--mono);color:var(--mute);text-align:right;max-width:16em}
-@media(max-width:600px){.list>div{grid-template-columns:22px minmax(0,1fr)}.list .v{grid-column:2;text-align:left}}
-</style>
-
-<!-- ======================= DASHBOARD ======================= -->
-<style>
-.qa{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--rule);background:var(--panel)}
-.qa>div{padding:14px 16px;border-right:1px solid var(--rule)}.qa>div:last-child{border-right:0}
-.qa small{display:block;font:600 11px var(--mono);letter-spacing:.08em;color:var(--mute)}
-.qa b{display:block;font-size:clamp(18px,2vw,22px);font-weight:600;margin-top:6px;line-height:1.2}
-.qa p{margin:6px 0 0;font-size:13px;color:var(--mute)}
-.qa b[data-k=luck]{color:var(--bad)}.qa b[data-k=unproven]{color:var(--warn)}.qa b[data-k=fragile]{color:var(--warn)}.qa b[data-k=survives]{color:var(--good)}
-@media(max-width:800px){.qa{grid-template-columns:minmax(0,1fr)}.qa>div{border-right:0;border-bottom:1px solid var(--rule)}}
-.kpi{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--rule);border-top:0;background:var(--panel)}
-.kpi>div{padding:12px 14px;border-right:1px solid var(--rule)}.kpi>div:last-child{border-right:0}
-.kpi small{display:block;font:500 10.5px var(--mono);letter-spacing:.08em;color:var(--mute)}
-.kpi b{display:block;font:500 clamp(22px,2.4vw,30px)/1.15 var(--mono);margin-top:4px}
-.kpi span{display:block;font-size:12px;color:var(--mute)}
-@media(max-width:1100px){.kpi{grid-template-columns:repeat(4,minmax(0,1fr))}.kpi>div{border-bottom:1px solid var(--rule)}}
-@media(max-width:560px){.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.health{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 28px}
-.health>div{display:grid;grid-template-columns:11em minmax(0,1fr) 3em;gap:10px;align-items:center;padding:6px 0;cursor:help}
-.health span{font-size:14px}.health .tr{height:10px;background:var(--panel2);position:relative}.health .tr i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
-.health .tr i.lo{background:var(--bad)}.health .tr i.mid{background:var(--warn)}.health .tr i.hi{background:var(--good)}
-.health b{font:500 14px var(--mono);text-align:right}
-@media(max-width:800px){.health{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:420px){.health>div{grid-template-columns:minmax(0,1fr) 3em}.health .tr{grid-column:span 2;order:3}}
-.pipe{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
-.pipe button{all:unset;cursor:pointer;display:block;position:relative;padding:12px 12px 14px;background:var(--panel);border:1px solid var(--rule);border-left-width:0;min-height:120px;box-sizing:border-box}
-.pipe button:first-child{border-left-width:1px}
-.pipe button[aria-expanded=true]{background:var(--panel2);box-shadow:inset 0 -2px 0 var(--ink)}
-.pipe button:focus-visible{outline:2px solid var(--cool);outline-offset:-2px}
-.pipe small{display:block;font:600 10.5px var(--mono);letter-spacing:.08em;color:var(--mute)}
-.pipe b{display:block;font:500 20px var(--mono);margin-top:6px}
-.pipe span{display:block;font-size:12px;color:var(--mute);margin-top:4px;line-height:1.35}
-.pipe i{position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%}
-.pipe i.pass{background:var(--good)}.pipe i.warn{background:var(--warn)}.pipe i.fail{background:var(--bad)}.pipe i.na{background:var(--faint)}
-@media(max-width:1100px){.pipe{grid-template-columns:repeat(4,minmax(0,1fr))}.pipe button{border-left-width:1px;margin:-1px 0 0 -1px}}
-@media(max-width:560px){.pipe{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pipe button{min-height:0}}
-.stage{border:1px solid var(--rule);border-top:0;background:var(--panel2);padding:14px 16px}
-.stage h3{margin-bottom:6px}.stage dl{display:grid;grid-template-columns:9em minmax(0,1fr);gap:6px 14px;margin:8px 0 0;font-size:14px}.stage dt{color:var(--mute);font:12px var(--mono);padding-top:2px}.stage dd{margin:0}
-@media(max-width:560px){.stage dl{grid-template-columns:minmax(0,1fr)}}
-</style>
-<section class="view" id="v-dashboard" data-view="dashboard">
-  <div class="qa" id="qa"></div>
-  <div class="kpi" id="kpi"></div>
-  <div class="sec pane"><div class="vh"><h3>Research health</h3><span class="hint">Hover a bar for the rule behind its score. Scores describe the evidence; the verdict comes from the rules in Methodology.</span></div><div class="health" id="health"></div></div>
-  <div class="sec"><div class="vh"><h2>Research pipeline</h2><span class="hint">Select a stage to inspect it</span></div><div class="pipe" id="pipe" role="group" aria-label="Research pipeline"></div><div class="stage" id="stage"></div></div>
-  <div class="sec pane"><div class="vh"><h3>Where did the performance go?</h3><span class="hint">Hover a step to see what changed it</span></div><p class="cap" id="wfcap">Annualised Sharpe ratio of the selected winner, from raw to realised.</p><canvas id="wf" class="c2" style="height:260px"></canvas></div>
-  <div class="sec pane"><div class="vh"><h3>The winner over time</h3><span class="hint">Drag to zoom both charts, double-click to reset</span></div><p class="cap" id="eqcap"></p><canvas id="eq" class="c2"></canvas><canvas id="dd" class="c4"></canvas></div>
-</section>
-
-<!-- ======================= REPLAY ======================= -->
-<style>
-.steps{display:flex;gap:0;overflow-x:auto;border:1px solid var(--rule);background:var(--panel);scrollbar-width:none}
-.steps button{flex:1 0 auto;border:0;border-right:1px solid var(--rule);background:none;padding:10px 12px;font:12px var(--mono);color:var(--mute);cursor:pointer;min-height:44px;white-space:nowrap}
-.steps button:last-child{border-right:0}.steps button[aria-current=step]{color:var(--bg);background:var(--ink)}.steps button.done{color:var(--ink)}
-.rp-body{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:14px;margin-top:14px}
-@media(max-width:900px){.rp-body{grid-template-columns:minmax(0,1fr)}}
-.rp-body h2{margin-bottom:8px}.rp-body .big{font:500 clamp(30px,4vw,44px)/1.1 var(--mono);margin:10px 0}
-</style>
-<section class="view" id="v-replay" data-view="replay" hidden>
-  <div class="vh"><h1>Replay experiment</h1><div class="row"><button class="btn" id="rpPrev" type="button">← Back</button><button class="btn primary" id="rpPlay" type="button">Play</button><button class="btn" id="rpNext" type="button">Next →</button></div></div>
-  <p class="lede">The research process one decision at a time, with the numbers each decision produced. Arrow keys step through it.</p>
-  <div class="steps" id="rpSteps" role="tablist"></div>
-  <div class="rp-body"><div id="rpText"></div><div class="pane"><canvas id="rpChart" class="c1"></canvas><p class="hint" id="rpChartCap" style="margin:8px 0 0"></p></div></div>
-</section>
-
-<!-- ======================= SELECTION ======================= -->
-<style>
-.est{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--rule);background:var(--panel)}
-.est>div{padding:12px 14px;border-right:1px solid var(--rule)}.est>div:last-child{border-right:0}
-.est small{display:block;font:600 10.5px var(--mono);letter-spacing:.08em;color:var(--mute)}.est b{display:block;font:500 26px var(--mono);margin:4px 0}.est span{font-size:12px;color:var(--mute);display:block}
-@media(max-width:800px){.est{grid-template-columns:repeat(2,minmax(0,1fr))}.est>div{border-bottom:1px solid var(--rule)}}
-.dis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid var(--rule)}
-.dis>div{padding:12px 14px;border-right:1px solid var(--rule);background:var(--panel)}.dis>div:last-child{border-right:0}
-.dis small{font:600 10.5px var(--mono);letter-spacing:.06em;color:var(--mute)}.dis b{display:block;font:500 22px var(--mono);margin:4px 0}
-.dis p{margin:6px 0 0;font-size:12.5px;color:var(--mute)}.dis .tag{margin-bottom:2px}
-@media(max-width:900px){.dis{grid-template-columns:repeat(2,minmax(0,1fr))}.dis>div{border-bottom:1px solid var(--rule)}}
-</style>
-<section class="view" id="v-selection" data-view="selection" hidden>
-  <h1>Selection adjustment</h1>
-  <p class="lede">How much the search inflated the winner, measured four ways. They rest on different assumptions; where they disagree, the disagreement is shown rather than averaged away.</p>
-  <div class="note info"><b>Effective trials is an estimate, not an observable fact.</b> No estimator below is universally correct, so the conclusion is shown under each and as a continuous function of N.</div>
-  <div class="est" id="est"></div>
-  <div class="sec g2">
-    <div class="pane"><h3>How the inference changes with the number of trials</h3><p class="cap" id="senscap"></p><canvas id="sens" class="c1"></canvas></div>
-    <div class="pane"><h3>All estimates</h3><p class="cap">The deflated Sharpe under each trial count.</p><div class="scroll"><table class="t stack" id="efft"><thead><tr><th>Estimate</th><th class="n">N</th><th class="n">Luck benchmark</th><th class="n">DSR</th><th>Reading</th></tr></thead><tbody></tbody></table></div><p class="hint" id="effnote"></p></div>
-  </div>
-  <div class="sec"><div class="vh"><h2>Do the tests agree?</h2></div><p class="lede" id="discap"></p><div class="dis" id="dis"></div></div>
-  <div class="sec g2">
-    <div class="pane"><h3>Every variant's Sharpe and the luck benchmarks</h3><p class="cap">Hover for counts; lines mark the expected best-of-N under each trial count.</p><canvas id="hist" class="c1"></canvas></div>
-    <div class="pane"><h3>Bootstrap null: the best of a skill-less search</h3><p class="cap" id="bootcap"></p><canvas id="bootnull" class="c1"></canvas></div>
-  </div>
-  <div class="sec g2">
-    <div class="pane"><h3>Correlation between variants</h3><p class="cap" id="corrcap"></p><canvas id="corr" class="c1"></canvas></div>
-    <div class="pane"><h3>Equity of every variant</h3><p class="cap">The winner in the accent colour; out-of-sample shaded.</p><canvas id="fan" class="c1"></canvas></div>
-  </div>
-  <div class="sec"><h2>Probability of backtest overfitting</h2>
-    <div class="note"><b>PBO measures instability caused by selecting among variants.</b> It is <b>not</b> an independent test for the existence of an economic edge: when every variant shares a real edge, picking among them is luck and PBO stays near 50%. Calibration shows exactly that (Methodology).</div>
-    <div class="g2"><div class="pane"><h3>Out-of-sample rank of the in-sample winner</h3><p class="cap" id="logitcap"></p><canvas id="logit" class="c1"></canvas></div>
-    <div class="pane"><h3>In-sample against out-of-sample Sharpe</h3><p class="cap" id="degcap"></p><canvas id="scatter" class="c1"></canvas></div></div></div>
-</section>
-
-<!-- ======================= CHANCE ======================= -->
-<style>
-.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:stretch}
-.vs>div{background:var(--panel);border:1px solid var(--rule);padding:14px 16px}
-.vs small{font:600 11px var(--mono);letter-spacing:.08em;color:var(--mute)}.vs b{display:block;font:500 clamp(28px,3.4vw,40px)/1.1 var(--mono);margin:6px 0}
-.vs .y b{color:var(--ink)}.vs em{align-self:center;font:italic 15px "IBM Plex Sans";color:var(--mute)}.vs p{margin:0;font-size:13px;color:var(--mute)}
-.qs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--rule);background:var(--panel);margin-top:12px}
-.qs>div{padding:10px 14px;border-right:1px solid var(--rule)}.qs>div:last-child{border-right:0}.qs small{font:500 11px var(--mono);color:var(--mute)}.qs b{display:block;font:500 20px var(--mono)}
-.answer{font-size:clamp(17px,2vw,20px);margin:16px 0 6px;max-width:70ch}
-@media(max-width:800px){.vs{grid-template-columns:minmax(0,1fr)}.qs{grid-template-columns:repeat(2,minmax(0,1fr))}.qs>div{border-bottom:1px solid var(--rule)}}
-</style>
-<section class="view" id="v-chance" data-view="chance" hidden>
-  <h1>Could I have found this by chance?</h1>
-  <p class="lede">Two simulations of a world with no edge. The first replays your exact research process on null markets. The second runs thousands of alternate universes of correlated, skill-less variants. Either way: if random research routinely matches your winner, so could luck.</p>
-  <div class="pane"><div class="vh"><h3>Run alternate universes</h3><span class="hint" id="unihint"></span></div>
-    <div class="form" style="margin-top:8px">
-      <div class="f"><label for="uSims">Universes</label><select id="uSims"><option>1000</option><option selected>10000</option><option>50000</option></select></div>
-      <div class="f"><label for="uN">Variants per universe</label><input id="uN" type="number" min="1" max="100000" inputmode="numeric"></div>
-      <div class="f"><label for="uT">Sample length, periods</label><input id="uT" type="number" min="30" max="100000" inputmode="numeric"></div>
-      <div class="f"><label for="uRho">Correlation between variants <output id="uRhoo"></output></label><input id="uRho" type="range" min="0" max="0.98" step="0.01"></div>
-      <div class="f"><label for="uDist">Return distribution</label><select id="uDist"><option value="normal">Normal (fast, large-T)</option><option value="t4">Heavy tails, Student-t(4) paths</option><option value="skew">Negative skew paths</option></select></div>
-      <div class="f"><label for="uSeed">Seed</label><input id="uSeed" type="number" value="20261219" min="1" inputmode="numeric"></div>
-    </div>
-    <div class="row" style="margin-top:12px"><button class="btn primary" id="uRun" type="button">Run alternate universes</button><span class="hint">Defaults match your experiment: N and length from the search, ρ = average correlation of the variants.</span></div></div>
-  <div id="uOut" class="sec" hidden>
-    <div class="vs"><div class="y"><small>YOUR RESULT</small><b id="uY"></b><p id="uYp"></p></div><em>versus</em><div><small>RANDOM RESEARCH WINNERS</small><b id="uR"></b><p id="uRp"></p></div></div>
-    <div class="qs" id="uQ"></div>
-    <p class="answer" id="uAns"></p>
-    <div class="pane"><h3>Distribution of the best Sharpe in each universe</h3><p class="cap" id="uCap"></p><canvas id="uHist" class="c1"></canvas></div>
-  </div>
-  <div class="sec pane"><div class="vh"><h3>Replay your research process on null markets</h3><span class="hint" id="nullhow"></span></div>
-    <div class="row" style="margin-top:10px"><div class="f" style="width:150px"><label for="nullM">Processes</label><select id="nullM"><option>100</option><option selected>250</option><option>500</option><option>1000</option></select></div><div class="f" style="width:150px"><label for="nullSeed">Seed</label><input id="nullSeed" type="number" value="2024" min="1" inputmode="numeric"></div><button class="btn primary" id="runNull" type="button" style="align-self:flex-end">Simulate random research</button></div>
-    <div id="nullout" hidden><p class="answer" id="nullAns"></p><div class="qs" id="nullstats"></div><canvas id="nullHist" class="c1" style="margin-top:12px"></canvas></div></div>
-</section>
-
-<!-- ======================= LANDSCAPE ======================= -->
-<style>
-.ls-top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px}
-@media(max-width:1000px){.ls-top{grid-template-columns:minmax(0,1fr)}}
-.score{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.score b{font:500 44px/1 var(--mono)}.score span{font:600 13px var(--mono);letter-spacing:.04em;text-transform:uppercase}
-.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;font-size:14px;margin-top:10px}.kv dt{color:var(--mute)}.kv dd{margin:0;font-family:var(--mono);text-align:right}
-.mini{display:grid;gap:2px;margin-top:12px}.mini div{font:12px var(--mono);text-align:center;padding:8px 2px;background:var(--panel2)}.mini div.w{outline:2px solid var(--ink);outline-offset:-2px}
-</style>
-<section class="view" id="v-landscape" data-view="landscape" hidden>
-  <h1>Parameter landscape</h1>
-  <p class="lede">Is the winner on a smooth plateau or a tiny isolated peak? A plateau is necessary for a robust edge but not sufficient: neighbouring parameters trade alike even on pure noise.</p>
-  <div class="row" style="margin-bottom:12px">
-    <div class="f" style="width:220px"><label for="lsMetric">Surface</label><select id="lsMetric"><option value="is">In-sample Sharpe</option><option value="adj">Bias-corrected Sharpe</option><option value="oos">Out-of-sample Sharpe</option><option value="mdd">Max drawdown</option><option value="stab">Local instability (s.d.)</option></select></div>
-    <div class="f" style="width:280px"><span class="lab">View</span><div class="seg" id="lsView"><button type="button" data-v="heat" aria-pressed="true">Heatmap</button><button type="button" data-v="contour" aria-pressed="false">Contour</button><button type="button" data-v="surface" aria-pressed="false">Surface</button></div></div>
-  </div>
-  <div class="ls-top">
-    <div class="pane"><h3 id="lsTitle"></h3><p class="cap" id="lsCap"></p><canvas id="ls" class="c3"></canvas></div>
-    <div class="pane"><h3>Robustness topography</h3><div class="score" style="margin-top:10px"><b id="lsScore"></b><span id="lsClass"></span></div><p id="lsWhy" style="font-size:14px"></p>
-      <dl class="kv" id="lsKv"></dl><p class="hint" style="margin-top:12px">Winner and its neighbours (Sharpe):</p><div class="mini" id="lsMini"></div></div>
-  </div>
-  <div class="sec g2"><div class="pane"><h3 id="slx">Slice through the winner</h3><p class="cap">Dashed lines: 10th, 50th and 90th percentile of all variants.</p><canvas id="sliceX" class="c2"></canvas></div><div class="pane"><h3 id="sly">Slice through the winner</h3><p class="cap">Same bands.</p><canvas id="sliceY" class="c2"></canvas></div></div>
-  <p class="note info" id="lsNone" hidden>Uploaded variants have no parameter grid, so there is no landscape to draw.</p>
-</section>
-
-<!-- ======================= RED TEAM ======================= -->
-<section class="view" id="v-redteam" data-view="redteam" hidden>
-  <div class="vh"><h1>Attack this research</h1><button class="btn primary" id="rtRun" type="button">Run the attack</button></div>
-  <p class="lede">Twelve deliberate attempts to break the result: perturb it, re-price it, re-time it, re-count the search. Each has a documented pass, warn and fail rule.</p>
-  <div class="note"><b>In-sample attacks cannot detect selection luck on their own.</b> A lucky winner on noise often survives perturbation, costs and regimes. The search-size and trial-count attacks, and the shuffled-time search, are the ones that confront the search itself.</div>
-  <div id="rtSum" class="row" style="margin:12px 0"></div>
-  <div class="pane"><div class="list" id="rtList"><p class="mute">Not run yet. The attack re-runs the analysis, 40 shuffled-time searches and three bootstrap variants in a background worker.</p></div></div>
-</section>
-
-<!-- ======================= REGIMES ======================= -->
-<section class="view" id="v-regimes" data-view="regimes" hidden>
-  <h1>Regimes and rolling behaviour</h1>
-  <p class="lede">When does the winner work and when does it fail? Regimes are labelled causally from the equal-weight market (rules below); nothing uses information after the day it labels.</p>
-  <p class="note info" id="rgNone" hidden>Regime analysis needs the underlying prices; uploaded variant returns carry no market series.</p>
-  <div id="rgBody">
-    <div class="g2"><div class="pane"><h3>Sharpe by regime</h3><p class="cap" id="rgCap"></p><canvas id="rgBars" class="c2" style="height:260px"></canvas></div>
-      <div class="pane"><h3>Regime table</h3><div class="scroll"><table class="t stack" id="rgT"><thead><tr><th>Regime</th><th class="n">Years</th><th class="n">Sharpe</th><th class="n">Return</th><th class="n">Vol</th><th class="n">Max DD</th></tr></thead><tbody></tbody></table></div></div></div>
-    <div class="sec pane"><h3>When it works and when it fails</h3><p class="cap">Equity of the winner above the regime timeline. Drag to zoom; it syncs with the rolling charts below.</p><canvas id="rgEq" class="c4"></canvas><canvas id="rgTl" style="height:66px"></canvas></div>
-  </div>
-  <div class="sec pane"><div class="vh"><h3>Rolling analysis</h3><div class="row"><div class="f" style="width:150px"><label for="rollW">Window</label><select id="rollW"><option value="63">63 periods</option><option value="126" selected>126 periods</option><option value="252">252 periods</option><option value="504">504 periods</option></select></div></div></div>
-    <p class="cap" id="rollCap"></p>
-    <canvas id="rSh" class="c4"></canvas><canvas id="rVol" class="c4"></canvas><canvas id="rBeta" class="c4"></canvas><canvas id="rTo" class="c4"></canvas></div>
-</section>
-
-<!-- ======================= COSTS ======================= -->
-<section class="view" id="v-costs" data-view="costs" hidden>
-  <h1>Transaction-cost stress</h1>
-  <p class="lede">How fast the result decays as trading gets more expensive. Break-even levels are interpolated between grid points and are approximate.</p>
-  <p class="note info" id="coNone" hidden>Uploaded variant returns carry no turnover, so costs cannot be re-priced.</p>
-  <div id="coBody"><div class="qs" id="coQ"></div>
-  <div class="sec g2"><div class="pane"><h3>Sharpe against cost</h3><p class="cap">Fixed winner versus re-selecting the best variant at each cost.</p><canvas id="coSh" class="c1"></canvas></div><div class="pane"><h3>Evidence against cost</h3><p class="cap">Deflated Sharpe of the fixed winner (central N); dashed line at 95%.</p><canvas id="coDsr" class="c1"></canvas></div></div>
-  <div class="sec pane"><div class="scroll"><table class="t stack" id="coT"><thead><tr><th>Cost, bps</th><th class="n">Winner Sharpe</th><th class="n">Cost drag / yr</th><th class="n">DSR</th><th>Best at this cost</th></tr></thead><tbody></tbody></table></div></div></div>
-</section>
-
-<!-- ======================= METRICS ======================= -->
-<section class="view" id="v-metrics" data-view="metrics" hidden>
-  <h1>Selection-metric robustness</h1>
-  <p class="lede">Choosing what "best" means is a researcher degree of freedom. Each row re-runs the selection and the adjustments with a different metric.</p>
-  <div class="pane"><div class="scroll"><table class="t stack" id="metT"><thead><tr><th>Selection metric</th><th>Winner</th><th class="n">IS Sharpe</th><th class="n">Adjusted</th><th class="n">OOS</th><th class="n">DSR</th><th class="n">PBO</th><th>Verdict</th></tr></thead><tbody></tbody></table></div></div>
-  <div class="sec g2"><div class="pane"><h3>Metric agreement</h3><div class="score" style="margin-top:8px"><b id="maScore"></b><span id="maLab"></span></div><p class="small mute" id="maRule"></p></div><div class="pane"><h3>In-sample, adjusted and out-of-sample by metric</h3><canvas id="metBars" class="c2"></canvas></div></div>
-</section>
-
-<!-- ======================= LOCKBOX ======================= -->
-<style>
-.timeline{display:flex;height:40px;border:1px solid var(--rule);overflow:hidden}
-.timeline div{display:flex;align-items:center;justify-content:center;font:12px var(--mono);overflow:hidden;white-space:nowrap;padding:0 6px}
-.timeline .is{background:var(--panel2)}.timeline .oos{background:color-mix(in srgb,var(--cool) 28%,var(--panel))}.timeline .lb{background:repeating-linear-gradient(135deg,var(--panel),var(--panel) 6px,var(--panel2) 6px,var(--panel2) 12px)}.timeline .lb.open{background:color-mix(in srgb,var(--warn) 22%,var(--panel))}
-.tlkey{display:flex;gap:14px 22px;flex-wrap:wrap;margin:8px 0 0;font-size:13px}.tlkey span{display:flex;align-items:center;gap:6px}.tlkey i{width:12px;height:12px;display:inline-block;border:1px solid var(--rule)}
-.lockstate{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--rule);background:var(--panel)}
-.lockstate>div{padding:12px 14px;border-right:1px solid var(--rule)}.lockstate>div:last-child{border-right:0}.lockstate small{font:600 10.5px var(--mono);letter-spacing:.06em;color:var(--mute)}.lockstate b{display:block;font:500 18px var(--mono);margin-top:4px;overflow-wrap:anywhere}
-@media(max-width:700px){.lockstate{grid-template-columns:minmax(0,1fr)}.lockstate>div{border-right:0;border-bottom:1px solid var(--rule)}}
-.dialog{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:70;padding:16px}
-.dialog>div{background:var(--panel);border:1px solid var(--faint);max-width:520px;padding:20px}
-</style>
-<section class="view" id="v-lockbox" data-view="lockbox" hidden>
-  <h1>Forward testing and the lockbox</h1>
-  <p class="lede">The winner is selected on in-sample data only. Out-of-sample checks it once; the lockbox is read exactly once, when the research is final, and every reading is recorded.</p>
-  <div class="timeline" id="timeline"></div><div class="tlkey" id="tlkey"></div>
-  <div class="sec lockstate" id="lockstate"></div>
-  <div class="sec g2">
-    <div class="pane"><h3>Automated checks</h3><div class="list" id="checks"></div></div>
-    <div><div class="pane"><h3>Out-of-sample</h3><div id="oosres"></div></div><div class="pane" style="margin-top:14px"><h3>Lockbox</h3><div id="lockres"></div></div><div class="pane" style="margin-top:14px"><h3>Opening log for this dataset</h3><div id="lockLog" class="small"></div></div></div>
+<!-- research execution screen -->
+<section class="runner" id="runner" hidden aria-label="Research execution" aria-live="polite">
+  <header>
+    <b id="runTitle">RESEARCH RUNNING</b><span class="spacer"></span>
+    <span class="mono tiny mute" id="runElapsed">00:00</span>
+    <button class="ex" id="runMin" aria-expanded="true">minimise</button>
+    <button class="ex" id="runClose" hidden>close</button>
+  </header>
+  <div class="body">
+    <div class="runmeta" id="runMeta"></div>
+    <ol class="stages" id="runStages"></ol>
+    <div class="live" id="runLive"></div>
+    <p class="note" id="runNote">Computation runs in a background worker: the interface stays responsive and you can keep reading other sections.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm danger" id="runCancel">Cancel run</button></div>
   </div>
 </section>
 
-<!-- ======================= BUDGET ======================= -->
-<style>
-.bud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid var(--rule)}
-.bud>div{padding:14px 16px;background:var(--panel);border-right:1px solid var(--rule)}.bud>div:last-child{border-right:0}
-.bud small{font:600 11px var(--mono);letter-spacing:.08em}.bud b{display:block;font:500 28px var(--mono);margin:6px 0}.bud p{margin:0;font-size:13px;color:var(--mute)}
-.bud .u{background:repeating-linear-gradient(135deg,var(--panel),var(--panel) 7px,var(--panel2) 7px,var(--panel2) 14px)}
-@media(max-width:800px){.bud{grid-template-columns:minmax(0,1fr)}.bud>div{border-right:0;border-bottom:1px solid var(--rule)}}
-</style>
-<section class="view" id="v-budget" data-view="budget" hidden>
-  <h1>Research search budget</h1>
-  <p class="lede">Parameter combinations are only part of the search. Every family tried, every metric used to pick a winner, every cost assumption checked is another chance to get lucky.</p>
-  <div class="note bad"><b>Statistical correction only accounts for research choices that have been disclosed.</b> Overfit Lab cannot know what happened outside the recorded experiments. If you searched more than you declare, every adjusted number on this site is too optimistic.</div>
-  <div class="bud" id="bud"></div>
-  <div class="sec g2">
-    <div class="pane"><h3>Declare your search</h3><p class="cap">For each decision, how many alternatives did you try in total (1 = only the one used)? Saved for this dataset in this browser.</p><div class="form" id="decl" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div><div class="row" style="margin-top:12px"><button class="btn primary" id="declSave" type="button">Save declaration</button><span class="hint" id="declMsg"></span></div></div>
-    <div class="pane"><h3>What the declared search does to the evidence</h3><p class="cap">Deflated Sharpe at the central redundancy ratio N_eff/N of this run.</p><div class="scroll"><table class="t stack" id="budT"><thead><tr><th>Search counted</th><th class="n">Variants</th><th class="n">N_eff</th><th class="n">DSR</th></tr></thead><tbody></tbody></table></div><p class="hint" id="budNote"></p></div>
+<!-- settings -->
+<dialog id="settings" aria-labelledby="setTitle">
+  <div class="dh"><span id="setTitle">SETTINGS</span><button class="ex" data-close>close</button></div>
+  <div class="db">
+    <div><div class="small mute" style="margin-bottom:6px">Theme</div>
+      <div class="seg" id="themeSeg2" role="group" aria-label="Theme"><button data-theme="light">Research Light</button><button data-theme="dark">Research Dark</button><button data-theme="graphite">Graphite</button></div></div>
+    <div><div class="small mute" style="margin-bottom:6px">Motion</div>
+      <div class="seg" id="motionSeg" role="group" aria-label="Motion"><button data-motion="">System</button><button data-motion="reduce">Reduced</button><button data-motion="full">Full</button></div></div>
+    <div><div class="small mute" style="margin-bottom:6px">Density</div>
+      <div class="seg" id="densSeg" role="group" aria-label="Density"><button data-density="">Comfortable</button><button data-density="compact">Compact</button></div></div>
+    <label class="f"><span>Bootstrap resamples (B) <output id="setBo"></output></span><input type="range" id="setB" min="100" max="2000" step="100"></label>
+    <label class="f"><span>Alternate universes (default count) <output id="setUo"></output></span><input type="range" id="setU" min="1000" max="50000" step="1000"></label>
+    <label class="f"><span>Red-team shuffled searches (K) <output id="setKo"></output></span><input type="range" id="setK" min="10" max="200" step="10"></label>
+    <p class="note">Higher counts give smoother p-values and cost time. Every run is seeded: the same settings reproduce the same digest.</p>
   </div>
-</section>
+  <div class="df"><button class="btn danger sm" id="setClear">Clear local research data…</button><button class="btn pri sm" data-close>Done</button></div>
+</dialog>
 
-<!-- ======================= PROTOCOL ======================= -->
-<section class="view" id="v-protocol" data-view="protocol" hidden>
-  <h1>Freeze research protocol</h1>
-  <p class="lede">Pre-register what you will do before you look: dataset, periods, search space, selection rule, costs, lockbox and hypotheses. The protocol is hashed; afterwards every difference between the protocol and the research actually run is listed, and cannot be edited away.</p>
-  <div id="prNone"><div class="g2"><div class="pane"><h3>Protocol to freeze (from the current setup)</h3><div class="scroll"><table class="t stack" id="prSpec"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody></tbody></table></div></div>
-    <div class="pane"><div class="f"><label for="prHyp">Research hypotheses</label><textarea id="prHyp" rows="7" placeholder="e.g. Trend-following on this index has a positive Sharpe after 2 bps costs; I expect slow windows (50–200 days) to work best."></textarea></div><div class="row" style="margin-top:12px"><button class="btn primary" id="prFreeze" type="button">Freeze protocol</button><span class="hint">Freeze before running searches on a dataset; a protocol frozen afterwards is flagged.</span></div></div></div></div>
-  <div id="prHas" hidden><div class="lockstate" id="prHead"></div>
-    <div class="sec pane"><h3>Protocol versus actual research</h3><div class="scroll"><table class="t stack" id="prCmp"><thead><tr><th>Item</th><th>Status</th><th>Protocol</th><th>Actual</th></tr></thead><tbody></tbody></table></div><p class="hint" id="prNote"></p></div>
-    <div class="row sec"><button class="btn" id="prNew" type="button">Freeze a new protocol (the old one stays on record)</button></div></div>
-</section>
+<!-- confirmation dialog (lockbox and destructive actions) -->
+<dialog id="confirm" aria-labelledby="cfTitle">
+  <div class="dh"><span id="cfTitle">CONFIRM</span></div>
+  <div class="db" id="cfBody"></div>
+  <div class="df"><button class="btn" id="cfNo">Cancel</button><button class="btn pri" id="cfYes">Confirm</button></div>
+</dialog>
 
-<!-- ======================= AUDIT ======================= -->
-<style>
-.av{display:flex;gap:20px;align-items:center;flex-wrap:wrap;border:1px solid var(--rule);background:var(--panel);padding:18px}
-.av b{font:600 clamp(34px,5vw,54px)/1 var(--mono);letter-spacing:.04em}.av b[data-v=PASS]{color:var(--good)}.av b[data-v=CONDITIONAL]{color:var(--warn)}.av b[data-v=FAIL]{color:var(--bad)}
-.av ul{margin:0;padding-left:18px;font-size:14px}.av>div{flex:1 1 320px}
-.hashes{display:grid;grid-template-columns:12em minmax(0,1fr);gap:6px 14px;font-size:13px}.hashes dt{color:var(--mute)}.hashes dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
-@media(max-width:560px){.hashes{grid-template-columns:minmax(0,1fr)}}
-</style>
-<section class="view" id="v-audit" data-view="audit" hidden>
-  <h1>Audit</h1>
-  <p class="lede">An independent inspection of the research process: is everything needed to verify the conclusion present, consistent and reproducible? This judges the process, not the strategy.</p>
-  <div class="av"><b id="avV" data-v="">—</b><div><p class="small mute" style="margin:0 0 6px">AUDIT VERDICT</p><ul id="avWhy"></ul></div></div>
-  <div class="sec g2">
-    <div class="pane"><h3>Identity and integrity</h3><dl class="hashes" id="hashes"></dl><div class="row" style="margin-top:14px"><button class="btn primary" id="auRepro" type="button">Verify reproducibility</button><label class="btn" for="auFile" style="display:inline-flex;align-items:center">Verify an exported record<input type="file" id="auFile" accept=".json,.html,application/json,text/html" hidden></label></div><p class="hint" id="auMsg"></p></div>
-    <div class="pane"><h3>Search and disclosure</h3><dl class="hashes" id="auSearch"></dl></div>
-  </div>
-  <div class="sec g2"><div class="pane"><h3>Checks</h3><div class="list" id="auChecks"></div></div><div class="pane"><h3>Statistical corrections applied</h3><div class="scroll"><table class="t stack" id="auCorr"><thead><tr><th>Correction</th><th class="n">Result</th><th>Status</th></tr></thead><tbody></tbody></table></div></div></div>
-</section>
-
-<!-- ======================= SETUP ======================= -->
-<style>
-.presets{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 18px}
-.chip{min-height:36px;padding:6px 12px;border:1px solid var(--rule);background:var(--panel);border-radius:2px;cursor:pointer;font-size:13px}.chip:hover{border-color:var(--ink)}.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-fieldset{border:1px solid var(--rule);padding:12px 16px 16px;margin:0 0 14px;background:var(--panel)}legend{padding:0 6px;font:600 11px var(--mono);letter-spacing:.08em}
-.upl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-.drop{border:1.5px dashed var(--faint);padding:14px;text-align:center;display:flex;flex-direction:column;gap:6px;justify-content:center;min-height:140px;cursor:pointer;background:var(--panel2)}.drop.over{border-color:var(--ink)}.drop input{display:none}
-.f textarea{font:13px/1.4 var(--mono);resize:vertical}
-.linkbtn{background:none;border:0;padding:0;color:var(--cool);text-decoration:underline;cursor:pointer;font-size:12px}
-.dq{margin-top:12px;display:flex;flex-direction:column;gap:5px}.dq div{font-size:13px;padding:7px 10px;border-left:3px solid var(--faint);background:var(--panel2)}.dq .e{border-color:var(--bad)}.dq .w{border-color:var(--warn)}
-@media(max-width:700px){.upl{grid-template-columns:minmax(0,1fr)}}
-body[data-mode=auditor] #v-setup fieldset{opacity:.55;pointer-events:none}
-</style>
-<section class="view" id="v-setup" data-view="setup" hidden>
-  <h1>Setup</h1>
-  <p class="lede">Every change is a new search and is recorded against the dataset. Searching again on the same data is itself a form of overfitting; the search budget counts it.</p>
-  <p class="note info" id="auditRO" hidden>Auditor mode: settings are read-only. Switch to Researcher to change them.</p>
-  <div class="presets" id="presets"></div>
-  <fieldset><legend>DATA</legend>
-    <div class="seg" id="src" role="group" aria-label="Data source" style="max-width:560px"><button type="button" data-v="synthetic" aria-pressed="true">Simulated market</button><button type="button" data-v="prices" aria-pressed="false">My prices</button><button type="button" data-v="variants" aria-pressed="false">My variants</button></div>
-    <div class="form" data-for="synthetic" style="margin-top:14px">
-      <div class="f"><label for="trend">Hidden trend, %/yr <output id="trendo"></output></label><input id="trend" type="range" min="0" max="60" step="1"></div>
-      <div class="f"><label for="vol">Volatility, %/yr <output id="volo"></output></label><input id="vol" type="range" min="5" max="80" step="1"></div>
-      <div class="f"><label for="regimeDays">Regime length, days <output id="regimeDayso"></output></label><input id="regimeDays" type="range" min="20" max="500" step="10"></div>
-      <div class="f"><label for="assets">Assets <output id="assetso"></output></label><input id="assets" type="range" min="1" max="8" step="1"></div>
-      <div class="f"><label for="assetCorr">Asset correlation <output id="assetCorro"></output></label><input id="assetCorr" type="range" min="0" max="0.9" step="0.05"></div>
-      <div class="f"><label for="seed">Market seed</label><div class="row" style="flex-wrap:nowrap"><input id="seed" type="number" min="1" max="999999" inputmode="numeric" style="flex:1;min-height:40px;padding:7px 9px;border:1px solid var(--rule);background:var(--panel2);font-size:16px"><button type="button" class="btn" id="dice" aria-label="New random market">↻</button></div></div>
-    </div>
-    <div class="upl" data-for="upload" style="margin-top:14px">
-      <label class="drop" id="drop" for="file"><input type="file" id="file" accept=".csv,.txt,text/csv"><b id="droptitle">Drop a CSV or choose a file</b><span class="hint" id="drophint"></span></label>
-      <div class="f"><label for="paste">…or paste CSV <button type="button" class="linkbtn" id="sample">Use an example</button></label><textarea id="paste" spellcheck="false" rows="7"></textarea></div>
-    </div>
-    <div class="dq" id="dq"></div>
-  </fieldset>
-  <fieldset data-for="sweep"><legend>SEARCH SPACE</legend><div class="form">
-    <div class="f"><label for="family">Strategy family</label><select id="family"><option value="macross">Moving-average crossover</option><option value="tsmom">Time-series momentum</option><option value="meanrev">Bollinger mean reversion</option></select></div>
-    <div class="f"><label for="gridN">Grid points per parameter <output id="gridNo"></output></label><input id="gridN" type="range" min="3" max="22" step="1"></div>
-    <div class="f"><label for="costBps">Cost, bps per turnover <output id="costBpso"></output></label><input id="costBps" type="range" min="0" max="25" step="0.5"></div>
-    <div class="f"><span class="lab">Positions</span><div class="seg" id="ls" role="group" aria-label="Positions"><button type="button" data-v="1" aria-pressed="true">Long/short</button><button type="button" data-v="0" aria-pressed="false">Long/flat</button></div></div>
-    <div class="f" data-for="multi"><span class="lab">Weights</span><div class="seg" id="wt" role="group" aria-label="Weights"><button type="button" data-v="equal" aria-pressed="true">Equal</button><button type="button" data-v="invvol" aria-pressed="false">Inverse vol</button></div></div>
-  </div></fieldset>
-  <fieldset><legend>SELECTION AND SAMPLES</legend><div class="form">
-    <div class="f"><label for="metric">Pick the winner by</label><select id="metric"><option value="sharpe">Sharpe ratio</option><option value="sortino">Sortino ratio</option><option value="calmar">Calmar ratio</option><option value="cagr">CAGR</option></select></div>
-    <div class="f" data-for="synthetic"><label for="years">In-sample years <output id="yearso"></output></label><input id="years" type="range" min="2" max="25" step="1"></div>
-    <div class="f" data-for="synthetic"><label for="oosYears">Out-of-sample years <output id="oosYearso"></output></label><input id="oosYears" type="range" min="0" max="5" step="0.5"></div>
-    <div class="f" data-for="synthetic"><label for="lockYears">Lockbox years <output id="lockYearso"></output></label><input id="lockYears" type="range" min="0" max="5" step="0.5"></div>
-    <div class="f" data-for="upload"><label for="oosFrac">Out-of-sample share <output id="oosFraco"></output></label><input id="oosFrac" type="range" min="0" max="0.4" step="0.05"></div>
-    <div class="f" data-for="upload"><label for="lockFrac">Lockbox share <output id="lockFraco"></output></label><input id="lockFrac" type="range" min="0" max="0.4" step="0.05"></div>
-    <div class="f" data-for="upload"><label for="ppy">Periods per year</label><select id="ppy"><option value="0">Detect from dates</option><option value="252">252</option><option value="365">365</option><option value="52">52</option><option value="12">12</option></select></div>
-    <div class="f"><label for="B">Bootstrap resamples</label><select id="B"><option>200</option><option>500</option><option>1000</option><option>2000</option></select></div>
-    <div class="f"><label for="S">CSCV blocks (max)</label><select id="S"><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option></select></div>
-  </div></fieldset>
-  <div class="row"><button class="btn primary" id="go" type="button">Run the analysis</button><span class="hint">Changes also run automatically.</span></div>
-</section>
-
-<!-- ======================= FOOL ======================= -->
-<style>
-.fk{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1px solid var(--rule);background:var(--panel);margin:14px 0}
-.fk>div{padding:10px 12px;border-right:1px solid var(--rule)}.fk>div:last-child{border-right:0}.fk small{display:block;font:500 10.5px var(--mono);letter-spacing:.05em;color:var(--mute)}.fk b{font:500 clamp(20px,2.2vw,26px) var(--mono)}
-.fk .r b{color:var(--bad)}
-@media(max-width:900px){.fk{grid-template-columns:repeat(3,minmax(0,1fr))}.fk>div{border-bottom:1px solid var(--rule)}}
-@media(max-width:480px){.fk{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style>
-<section class="view" id="v-fool" data-view="fool" hidden>
-  <h1>How easy is it to fool yourself?</h1>
-  <p class="lede">A stylised research lab. Push the search harder and watch the best backtest improve while the evidence behind it collapses.</p>
-  <div class="pane"><div class="form" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
-    <div class="f"><label for="fN">Variants searched <output id="fNo"></output></label><input id="fN" type="range" min="0" max="4.3" step="0.05" value="3"></div>
-    <div class="f"><label for="fYears">Backtest years <output id="fYearso"></output></label><input id="fYears" type="range" min="1" max="30" step="1" value="5"></div>
-    <div class="f"><label for="fRho">Variant correlation <output id="fRhoo"></output></label><input id="fRho" type="range" min="0" max="0.98" step="0.02" value="0.3"></div>
-    <div class="f"><label for="fStruct">Correlation structure</label><select id="fStruct"><option value="factor">One common factor</option><option value="neighbour">Parameter line</option></select></div>
-    <div class="f"><label for="fEdge">True edge, %/yr <output id="fEdgeo"></output></label><input id="fEdge" type="range" min="0" max="15" step="0.5" value="0"></div>
-    <div class="f"><label for="fNoise">Volatility (noise), %/yr <output id="fNoiseo"></output></label><input id="fNoise" type="range" min="5" max="60" step="1" value="15"></div>
-    <div class="f"><label for="fFrac">Variants with the edge <output id="fFraco"></output></label><input id="fFrac" type="range" min="0" max="1" step="0.05" value="0.1"></div>
-    <div class="f"><label for="fAssets">Assets <output id="fAssetso"></output></label><input id="fAssets" type="range" min="1" max="50" step="1" value="1"></div>
-    <div class="f"><label for="fReopt">Re-optimisations <output id="fReopto"></output></label><input id="fReopt" type="range" min="0" max="20" step="1" value="0"></div>
-    <div class="f"><label for="fCost">Costs, bps <output id="fCosto"></output></label><input id="fCost" type="range" min="0" max="50" step="1" value="0"></div>
-    <div class="f"><label for="fMetric">Select by</label><select id="fMetric"><option value="sharpe">Sharpe</option><option value="return">Total return</option><option value="sortino">Sortino (paths)</option><option value="calmar">Calmar (paths)</option></select></div>
-    <div class="f"><label for="fSeed">Seed</label><input id="fSeed" type="number" value="1" min="1" inputmode="numeric"></div>
-  </div></div>
-  <div class="fk" id="fk"></div>
-  <div class="g2"><div class="pane"><h3>More search → higher apparent performance</h3><p class="cap">Average over simulated researchers, by number of variants searched (log scale).</p><canvas id="fool1" class="c1"></canvas></div>
-  <div class="pane"><h3>→ more selection bias, weaker evidence</h3><p class="cap">How often the winner is declared significant, and PBO.</p><canvas id="fool2" class="c1"></canvas></div></div>
-  <p class="hint sec" id="foolnote"></p>
-</section>
-
-<!-- ======================= EXPERIMENTS ======================= -->
-<section class="view" id="v-experiments" data-view="experiments" hidden>
-  <h1>Experiment ledger</h1>
-  <p class="lede">Each analysis has an ID derived from software version, methodology version, dataset hash and configuration: the same experiment always gets the same ID. The ledger lives in this browser; export it to keep it.</p>
-  <div class="row" style="margin-bottom:12px"><button class="btn" id="expExport" type="button">Export ledger (JSON)</button><label class="btn" for="expImport" style="display:inline-flex;align-items:center">Import ledger<input type="file" id="expImport" accept=".json,application/json" hidden></label><button class="btn" id="expClear" type="button">Clear ledger</button><span class="hint" id="expmsg"></span></div>
-  <div class="pane"><div class="scroll"><table class="t stack" id="ledger"><thead><tr><th>ID</th><th>When</th><th>Data</th><th>Search</th><th>Winner</th><th>Verdict</th><th>Lockbox</th><th></th></tr></thead><tbody></tbody></table></div><p class="hint" id="ledgernote"></p></div>
-</section>
-
-<!-- ======================= REPORT ======================= -->
-<section class="view" id="v-report" data-view="report" hidden>
-  <h1>Research audit report</h1>
-  <p class="lede">A 22-section write-up that keeps raw, statistically adjusted and out-of-sample results apart, with the charts embedded. The HTML is self-contained and carries the JSON experiment record and its integrity hash.</p>
-  <div class="row" style="margin-bottom:12px"><button class="btn primary" data-dl="html" type="button">Download HTML</button><button class="btn" data-dl="json" type="button">Download JSON record</button><button class="btn" data-dl="csv" type="button">Download variants CSV</button><button class="btn" id="copyJson" type="button">Copy JSON</button><span class="hint" id="dlmsg"></span></div>
-  <div style="background:#fff;color:#1a1a1a;border:1px solid var(--rule);overflow-x:auto"><style id="rpcss"></style><div id="rpbody"></div></div>
-</section>
-
-<!-- ======================= METHOD ======================= -->
-<style>.mcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px}.mcards .pane dl{margin:8px 0 0;display:grid;gap:7px}.mcards dt{font:600 11px var(--mono);color:var(--mute)}.mcards dd{margin:0;font-size:14px}.mcards details{margin-top:8px}.mcards summary{cursor:pointer;color:var(--mute);font-size:13px}.refs{font-size:13px;color:var(--mute);padding-left:18px}</style>
-<section class="view" id="v-method" data-view="method" hidden>
-  <h1>Methodology</h1>
-  <p class="lede">For every method: what it is, why it is needed, what it assumes, how it fails and how to read it. Formulas are folded away.</p>
-  <div class="note"><b>PBO measures instability caused by selecting among variants. PBO is not an independent test for the existence of an economic edge.</b> In calibration it sits near 50% even under a strong real edge.</div>
-  <div class="mcards" id="mcards"></div>
-  <div class="sec pane"><h3>Verdict rules</h3><p class="cap">Applied in order; the first match decides. Thresholds are constants in <code>verdict.js</code> and were not tuned to favour any outcome.</p><div class="scroll"><table class="t stack" id="vrules"><thead><tr><th>Verdict</th><th>When</th></tr></thead><tbody></tbody></table></div></div>
-  <div class="sec pane"><h3>Evidence scores</h3><p class="cap">Context for the verdict; they do not decide it.</p><div class="scroll"><table class="t stack" id="srules"><thead><tr><th>Component</th><th>Rule</th></tr></thead><tbody></tbody></table></div></div>
-  <div class="sec pane"><h3>Other documented rules</h3><div class="scroll"><table class="t stack" id="orules"><thead><tr><th>Rule</th><th>Definition</th></tr></thead><tbody></tbody></table></div></div>
-  <div class="sec pane"><h3>Calibration: does the framework behave?</h3><p class="cap" id="calcap"></p><div class="scroll"><table class="t stack" id="calt"><thead></thead><tbody></tbody></table></div><p class="hint" id="calnote"></p></div>
-  <ol class="refs sec" id="refs"></ol>
-</section>
-</main></div>
-
-<style>
-.pal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;justify-content:center;align-items:flex-start;padding:10vh 12px 12px}
-.pal>div{width:min(600px,100%);background:var(--panel);border:1px solid var(--faint);box-shadow:0 20px 50px rgba(0,0,0,.5)}
-.pal input{width:100%;border:0;border-bottom:1px solid var(--rule);background:none;padding:14px 16px;font:16px var(--mono);outline:none}
-.pal ul{list-style:none;margin:0;padding:6px 0;max-height:50vh;overflow-y:auto}.pal li{padding:9px 16px;cursor:pointer;display:flex;justify-content:space-between;gap:12px;font-size:14px}
-.pal li[aria-selected=true]{background:var(--panel2);box-shadow:inset 2px 0 0 var(--ink)}.pal li span{color:var(--mute);font:12px var(--mono)}
-</style>
-<div class="pal" id="pal" hidden><div role="dialog" aria-modal="true" aria-label="Command palette"><input id="palIn" placeholder="Type a command…" autocomplete="off" aria-controls="palList"><ul id="palList" role="listbox"></ul></div></div>
+<!-- command palette -->
+<div class="pal" id="pal" hidden role="dialog" aria-modal="true" aria-label="Command palette">
+  <div><input id="palIn" type="text" placeholder="Type a command or a section…" aria-label="Command" autocomplete="off" role="combobox" aria-controls="palList" aria-expanded="true"><ul id="palList" role="listbox"></ul></div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
 
 <script src="stats.js"></script>
 <script src="data.js"></script>
 <script src="verdict.js"></script>
 <script src="research.js"></script>
 <script src="protocol.js"></script>
+<script src="diligence.js"></script>
 <script src="engine.js"></script>
 <script src="fool.js"></script>
 <script src="report.js"></script>
 <script src="content.js"></script>
 <script src="charts.js"></script>
-<script src="app.js"></script>
+<script src="ui/core.js"></script>
+<script src="ui/views-evidence.js"></script>
+<script src="ui/views-robust.js"></script>
+<script src="ui/views-process.js"></script>
+<script src="ui/boot.js"></script>
 </body>
 </html>

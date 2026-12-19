@@ -24,9 +24,9 @@
 })(typeof self !== 'undefined' ? self : this, function (S, D, V, RS) {
   'use strict';
 
-  const VERSION = '3.0.0';
+  const VERSION = '4.0.0';
   /** Methodology version: bumps whenever a statistical rule or threshold changes. */
-  const METHODOLOGY = 'M3.0';
+  const METHODOLOGY = 'M4.0';
 
   // ------------------------------------------------------------ random ----
 
@@ -94,6 +94,8 @@
     const mu = (o.drift || 0) / ppy;
     const pSwitch = 1 / Math.max(o.regimeDays || 150, 2);
     const rho = A > 1 ? Math.min(Math.max(o.corr ?? 0.3, 0), 0.99) : 0;
+    // edgeFraction < 1: the hidden trend exists only in the first share of the sample (a decaying / regime-specific edge).
+    const edgeEnd = Math.round(n * Math.min(1, Math.max(0, o.edgeFraction ?? 1)));
     const logRets = [], regimes = [];
     const h = new Float64Array(A).fill(h0), eps = new Float64Array(A), s = new Int8Array(A);
     for (let i = 0; i < A; i++) { logRets.push(new Float64Array(n)); regimes.push(new Int8Array(n)); s[i] = R() < 0.5 ? 1 : -1; }
@@ -105,7 +107,7 @@
         regimes[i][t] = s[i];
         const z = A > 1 ? Math.sqrt(rho) * f + Math.sqrt(1 - rho) * R.studentT(6) : R.studentT(6);
         eps[i] = Math.sqrt(h[i]) * z;
-        logRets[i][t] = mu + s[i] * (o.trend || 0) / ppy + eps[i];
+        logRets[i][t] = mu + (t < edgeEnd ? s[i] * (o.trend || 0) / ppy : 0) + eps[i];
       }
     }
     return { logRets, regimes, names: Array.from({ length: A }, (_, i) => A === 1 ? 'Asset' : 'Asset ' + (i + 1)), ppy };
@@ -189,6 +191,32 @@
       },
       label: (x, y) => `BB ${x}d, z ${y}`,
     },
+    voltiming: {
+      name: 'Volatility timing',
+      short: 'Volatility',
+      grid(n) {
+        const xs = uniqInts(geomspace(5, 120, n));
+        const ys = linspace(0.6, 1.4, n).map(v => +v.toFixed(2));
+        return { xs, ys, xLabel: 'volatility window (days)', yLabel: 'calm threshold (× 126-day vol)', valid: () => true };
+      },
+      maxLookback: g => Math.max(Math.max(...g.xs), 126) + 1,
+      // Long when short-window volatility is below y × the trailing 126-day volatility; with long/short,
+      // short when it is above 1/y × that level (a volatility-regime rule). Uses data up to t only.
+      signal(lp, P, x, y, longShort) {
+        const T = lp.length, pos = new Float64Array(T);
+        const r = new Float64Array(T); for (let t = 1; t < T; t++) r[t] = lp[t] - lp[t - 1];
+        const C = new Float64Array(T + 1), C2 = new Float64Array(T + 1);
+        for (let t = 0; t < T; t++) { C[t + 1] = C[t] + r[t]; C2[t + 1] = C2[t] + r[t] * r[t]; }
+        const sd = (a, b) => { const n = b - a, m = (C[b] - C[a]) / n; return Math.sqrt(Math.max((C2[b] - C2[a]) / n - m * m, 1e-14)); };
+        const start = Math.max(x, 126) + 1;
+        for (let t = start; t < T; t++) {
+          const v = sd(t + 1 - x, t + 1), L = sd(t + 1 - 126, t + 1);
+          pos[t] = v < y * L ? 1 : (longShort && v > L / y ? -1 : 0);
+        }
+        return pos;
+      },
+      label: (x, y) => `Vol ${x}d, ${y}×`,
+    },
   };
 
   /** Precompute per-asset series used by the signals (all causal). */
@@ -225,6 +253,7 @@
     const n = T - warm;
     const ret = new Float64Array(n), turn = new Float32Array(n), gross = new Float32Array(n), net = new Float32Array(n), herf = new Float32Array(n);
     const cost = (o.costBps || 0) / 1e4;
+    const reb = Math.max(1, (o.rebalance | 0) || 1);
     const wPrev = new Float64Array(A), wPrev2 = new Float64Array(A), w = new Float64Array(A);
     const weights = t => {
       if (o.weighting === 'invvol' && A > 1) {
@@ -245,7 +274,9 @@
       }
       const k = t - warm;
       ret[k] = r - cost * tc; turn[k] = tc; gross[k] = g; net[k] = nt; herf[k] = h2 > 0 ? (g * g) / h2 : 0;
-      weights(t); wPrev2.set(wPrev); wPrev.set(w);
+      // Rebalance every `o.rebalance` periods (default 1): between rebalances the weights are held.
+      if (reb <= 1 || (k + 1) % reb === 0) weights(t); else w.set(wPrev);
+      wPrev2.set(wPrev); wPrev.set(w);
     }
     return { ret, turn, gross, net, herf };
   }
@@ -256,20 +287,36 @@
    */
   function sweep(universe, o) {
     if (universe instanceof Float64Array || (Array.isArray(universe) && typeof universe[0] === 'number')) universe = [universe];
+    if (o.family === 'all') return sweepAll(universe, o);
     const fam = FAMILIES[o.family];
     if (!fam) throw new Error('Unknown strategy family: ' + o.family);
     const T = universe[0].length;
     const g = fam.grid(o.gridN);
-    const warm = fam.maxLookback(g) + 2;
+    const warm = o.warm || fam.maxLookback(g) + 2;
     if (T - warm < 250) throw new Error(`Series too short: ${T} observations, the sweep needs at least ${warm + 250}.`);
     const prep = universe.map(prepAsset);
     const trials = [];
     g.ys.forEach((y, j) => g.xs.forEach((x, i) => {
       if (!g.valid(x, y)) return;
       const r = variantReturns(prep, fam, x, y, o, warm);
-      trials.push({ x, y, i, j, label: fam.label(x, y), ...r });
+      trials.push({ x, y, i, j, fam: o.family, label: fam.label(x, y), ...r });
     }));
     return { grid: { xs: g.xs, ys: g.ys, xLabel: g.xLabel, yLabel: g.yLabel }, trials, warm, family: fam.name, familyKey: o.family };
+  }
+
+  /**
+   * Search across every strategy family (family-level multiple testing): all
+   * variants of all families on one common warm-up, so every column covers the
+   * same periods. There is no common parameter grid, so no landscape.
+   */
+  function sweepAll(universe, o) {
+    const warm = Math.max(...Object.keys(FAMILIES).map(k => warmUp(k, o.gridN)));
+    const trials = [];
+    for (const k of Object.keys(FAMILIES)) {
+      const sw = sweep(universe, { ...o, family: k, warm });
+      sw.trials.forEach(t => trials.push({ ...t, k: trials.length }));
+    }
+    return { grid: null, trials, warm, family: 'All families', familyKey: 'all' };
   }
 
   /**
@@ -278,11 +325,14 @@
    */
   function syntheticKey(cfg) {
     return S.sha256(JSON.stringify(['synthetic', VERSION, cfg.seed, cfg.years, cfg.oosYears ?? 1, cfg.lockYears ?? 2, cfg.vol, cfg.drift || 0, cfg.trend,
-      cfg.regimeDays, cfg.assets || 1, (cfg.assets || 1) > 1 ? (cfg.assetCorr ?? 0.3) : 0]));
+      cfg.regimeDays, cfg.assets || 1, (cfg.assets || 1) > 1 ? (cfg.assetCorr ?? 0.3) : 0, cfg.edgeFraction ?? 1]));
   }
 
   /** Warm-up length a family needs (so splits can be sized before simulating). */
-  function warmUp(family, gridN) { const f = FAMILIES[family]; return f.maxLookback(f.grid(gridN)) + 2; }
+  function warmUp(family, gridN) {
+    if (family === 'all') return Math.max(...Object.keys(FAMILIES).map(k => warmUp(k, gridN)));
+    const f = FAMILIES[family]; return f.maxLookback(f.grid(gridN)) + 2;
+  }
 
   // ------------------------------------------------- legacy CSV helpers ----
   // Kept for backward compatibility; the platform uses data.js loaders.
@@ -360,7 +410,7 @@
       warm = warmUp(cfg.family, cfg.gridN);
       const nIS = Math.round(cfg.years * ppy), nOOS = Math.round((cfg.oosYears ?? 1) * ppy), nLock = Math.round((cfg.lockYears ?? 2) * ppy);
       const u = simulateUniverse({ days: warm + nIS + nOOS + nLock, seed: cfg.seed, vol: cfg.vol, drift: cfg.drift || 0,
-        trend: cfg.trend, regimeDays: cfg.regimeDays, assets: cfg.assets || 1, corr: cfg.assetCorr });
+        trend: cfg.trend, regimeDays: cfg.regimeDays, assets: cfg.assets || 1, corr: cfg.assetCorr, edgeFraction: cfg.edgeFraction });
       universe = u.logRets; names = u.names;
       const sw = sweep(universe, cfg);
       trials = sw.trials; grid = sw.grid; family = sw.family;
@@ -429,7 +479,6 @@
     //    on and recompute the positions. Positions decided before the cut must
     //    be bit-for-bit identical; a strategy that peeks even one bar ahead fails.
     if (B.universe) {
-      const fam = FAMILIES[cfg.family];
       const sample = [];
       const step = Math.max(1, Math.floor(B.trials.length / 10));
       for (let k = 0; k < B.trials.length; k += step) sample.push(k);
@@ -441,7 +490,7 @@
       for (const c of cuts) {
         const alt = B.universe.map(r => { const a = Float64Array.from(r); for (let t = c; t < a.length; t++) a[t] = (R() - 0.5) * 0.1; return a; }).map(prepAsset);
         for (const k of sample) {
-          const t = B.trials[k];
+          const t = B.trials[k], fam = FAMILIES[t.fam || cfg.family];
           for (let i = 0; i < base.length; i++) {
             const p1 = fam.signal(base[i].lp, base[i].P, t.x, t.y, cfg.longShort, base[i].sig, base[i].Q);
             const p2 = fam.signal(alt[i].lp, alt[i].P, t.x, t.y, cfg.longShort, alt[i].sig, alt[i].Q);
@@ -509,7 +558,7 @@
   }
 
   function analyze(cfg, onProgress) {
-    const prog = (stage, f) => onProgress && onProgress(stage, f);
+    const prog = (stage, f, data) => onProgress && onProgress(stage, f, data);
     const t0 = Date.now();
     cfg = normalizeConfig(cfg);
     prog('Loading data', 0.01);
@@ -533,6 +582,7 @@
     const varCross = srIS.reduce((a, v) => a + (v - mSR) * (v - mSR), 0) / (N - 1);
     const varNull = 1 / (nIS - 1);
     const varSR = Math.max(varCross, varNull);
+    prog('Measuring each variant in sample', 0.1, { kind: 'variants', sr: isM.map(m => m.srAnn), cells: trials.map(t => [t.i, t.j]), nx: Bt.grid ? Bt.grid.xs.length : 0, ny: Bt.grid ? Bt.grid.ys.length : 0, best, N, family: Bt.family });
 
     prog('Estimating independent trials', 0.12);
     const eff = S.effectiveTrialsV2(isCols, { maxN: 500 });
@@ -544,6 +594,7 @@
     const boot = S.bootstrapMoments(isCols, Bn, block, bootSeed, f => prog('Bootstrapping the whole search', 0.2 + 0.3 * f));
     const rcspa = S.realityCheckSPA(isCols, boot);
     const hc = S.bootstrapHaircut(isCols, boot, srIS, best);
+    prog('Bootstrapping the whole search', 0.52, { kind: 'nullmax', values: downsample(Array.from(hc.maxDist).map(v => v * ann), 800), observed: srIS[best] * ann });
     // Bootstrap-implied N: E[max_k (SR*_k - SR_k)] matched to the exact iid formula.
     let vb = 0;
     for (let j = 0; j < N; j++) {
@@ -571,6 +622,11 @@
     prog('Cross-validating every split', 0.55);
     const Sb = chooseS(nIS, N, cfg.S, metric);
     const cv = S.cscvMetric(isCols, Sb, metric, ppy, { onProgress: f => prog('Cross-validating every split', 0.55 + 0.2 * f) });
+
+    prog('Purged and embargoed cross-validation', 0.7, { kind: 'pbo', logits: downsample(cv.logits, 800), pbo: cv.pbo });
+    const pboCmp = S.pboComparison(isCols, Sb, metric, ppy, { purge: cfg.purge, embargo: cfg.embargo, threshold: V.THRESHOLDS.pbo });
+    const stepm = S.stepdownBootstrap(boot, srIS, 0.05);
+    const agreement = S.methodsAgreement({ dsr: nEst.central.dsr, rcP: rcspa.rc.p, spaP: rcspa.spa.pConsistent, stepP: stepm.pAdj[best] });
 
     prog('Checking other selection metrics', 0.78);
     const Sr = chooseS(nIS, N, 10, 'calmar');
@@ -631,6 +687,14 @@
       for (let i = 0; i < nIS; i++) g[i] = trials[best].ret[i] + c0 * trials[best].turn[i];
       grossSR = S.sharpe(g) * ann;
     }
+    // Execution-cost model: explicit (commission, fees, half-spread) and implicit (slippage, impact).
+    const cm = RS.costBreakdown(cfg.costModel, cfg.costBps || 0);
+    let explicitSR = b.srAnn;
+    if (trials[best].turn) {
+      const back = cm.implicit / 1e4, g = new Float64Array(nIS);
+      for (let i = 0; i < nIS; i++) g[i] = trials[best].ret[i] + back * trials[best].turn[i];
+      explicitSR = S.sharpe(g) * ann;
+    }
     const costs = Bt.trials[0].turn ? RS.costCurve(trials, nIS, ppy, cfg.costBps || 0, best, eff.central) : null;
     const land = Bt.grid ? RS.landscape(trials.map((t, k) => ({ i: t.i, j: t.j, v: isM[k].srAnn })), Bt.grid.xs.length, Bt.grid.ys.length, trials[best].i, trials[best].j) : null;
     const metricAgreement = robustness.filter(r => r.dsr >= 0.95).length / robustness.length;
@@ -639,15 +703,16 @@
     const wf = nIS >= 3 * ppy ? RS.walkForward(trials, nIS, ppy, scoreFn, ppy) : null;
     const alpha = Bt.mkt ? RS.nwAlpha(trials[best].ret.subarray(0, nIS), Bt.mkt.subarray(0, nIS), 5, ppy) : null;
     const visN = nIS + nOOS + (lockbox.sealed ? 0 : nLock);
-    const reg = Bt.mkt ? RS.regimes(trials[best].ret.subarray(0, visN), Bt.mkt.subarray(0, visN), ppy) : null;
+    const reg = Bt.mkt ? RS.regimes(trials[best].ret.subarray(0, visN), Bt.mkt.subarray(0, visN), ppy, undefined, trials[best].turn ? trials[best].turn.subarray(0, visN) : null) : null;
     const inflation = hc.nullMeanMax * ann;
     const waterfall = [
-      { key: 'gross', label: 'Gross in-sample Sharpe', value: grossSR, kind: 'estimate', cause: `The winner before transaction costs, over ${(nIS / ppy).toFixed(1)} in-sample years.` },
-      { key: 'net', label: 'After transaction costs', value: b.srAnn, kind: 'estimate', cause: Bt.trials[0].turn ? `${cfg.costBps || 0} bps per unit of turnover at ${b.turnover.toFixed(1)}× a year costs ${(b.costDrag * 100).toFixed(2)}% a year.` : 'Uploaded returns are taken as already net of costs.' },
-      { key: 'selection', label: 'After selection-bias correction', value: b.srAnn - inflation, kind: 'approximation', cause: `Subtracts ${inflation.toFixed(2)}, the average amount by which the best of these ${N} variants beats its own true Sharpe when no variant has skill (bootstrap). An approximate bias correction, not an unbiased estimator.` },
+      { key: 'gross', label: 'Gross Sharpe (in sample)', value: grossSR, kind: 'estimate', cause: `The winner before transaction costs, over ${(nIS / ppy).toFixed(1)} in-sample years.` },
+      { key: 'explicit', label: 'After explicit costs', value: explicitSR, kind: 'estimate', cause: Bt.trials[0].turn ? `${cm.explicit.toFixed(1)} bps per unit of turnover (commission ${cm.commission}, fees ${cm.fees}, half-spread ${(cm.spread / 2).toFixed(1)}) at ${b.turnover.toFixed(1)}× turnover a year.` : 'Uploaded returns are taken as already net of costs.' },
+      { key: 'net', label: 'After slippage & impact', value: b.srAnn, kind: 'estimate', cause: Bt.trials[0].turn ? `${cm.implicit.toFixed(1)} bps more per unit of turnover (slippage ${cm.slippage}, impact ${cm.impact.toFixed(1)} at ${(cm.participation * 100).toFixed(2)}% participation). Total ${(cfg.costBps || 0)} bps costs ${(b.costDrag * 100).toFixed(2)}% a year.` : 'Uploaded returns are taken as already net of costs.' },
+      { key: 'selection', label: 'Selection adjustment', value: b.srAnn - inflation, kind: 'approximation', cause: `Subtracts ${inflation.toFixed(2)}, the average amount by which the best of these ${N} variants beats its own true Sharpe when no variant has skill (bootstrap). An approximate bias correction, not an unbiased estimator.` },
       { key: 'haircut', label: 'Multiple-testing haircut', value: hc.srAdj * ann, kind: 'evidence level', cause: `The Sharpe a single pre-registered test would need to match the family-wise p-value of ${hc.pAdj.toFixed(3)} (bootstrap max-Sharpe). A level of evidence, not an expected return.` },
     ];
-    if (land && Number.isFinite(land.nbMedian)) waterfall.push({ key: 'robust', label: 'Neighbouring parameters', value: Math.min(hc.srAdj * ann, land.nbMedian - inflation), kind: 'approximation', cause: `What the adjacent parameter settings deliver (median ${land.nbMedian.toFixed(2)}) after the same bias correction; capped at the previous level.` });
+    if (land && Number.isFinite(land.nbMedian)) waterfall.push({ key: 'robust', label: 'Robustness haircut', value: Math.min(hc.srAdj * ann, land.nbMedian - inflation), kind: 'approximation', cause: `What the adjacent parameter settings deliver (median ${land.nbMedian.toFixed(2)}) after the same bias correction; capped at the previous level.` });
     if (oos) waterfall.push({ key: 'oos', label: 'Out-of-sample', value: oos.srAnn, kind: 'realised', cause: `Realised by the in-sample winner over ${oos.years.toFixed(1)} unseen years. Standard error about ${(1 / Math.sqrt(oos.years)).toFixed(2)}.` });
     if (!lockbox.sealed) waterfall.push({ key: 'lockbox', label: 'Lockbox', value: lockbox.srAnn, kind: 'realised', cause: `Realised over the ${lockbox.years.toFixed(1)}-year lockbox, opened once.` });
     const series = {
@@ -667,6 +732,8 @@
       dsrCentral: nEst.central.dsr, dsrConservative: nEst.conservative.dsr, dsrAggressive: nEst.aggressive.dsr,
       spaP: rcspa.spa.pConsistent, rcP: rcspa.rc.p, bootP: hc.pAdj, pbo: cv.pbo,
       metricAgreement, oosSR: oos ? oos.srAnn : null, unseen, lockbox, checks,
+      pboPurged: pboCmp.designs.find(d => d.key === 'both').pbo, pboDisagree: pboCmp.disagree,
+      methodsDisagree: agreement.disagree, stepP: stepm.pAdj[best],
     };
     const verdict = V.decide(evidence);
 
@@ -699,8 +766,11 @@
         logits: downsample(cv.logits, 4000), pairs: downsample(cv.isBest.map((v, k) => [v * ann, cv.oosBest[k] * ann]), 1500) },
       robustness, metricAgreement, oos, unseen, lockbox, checks, verdict, curves, variants, market: Bt.market, names: Bt.names,
       grossSR, waterfall, costs, landscape: land ? { ...land, local: undefined } : null, landscapeLocal: land ? land.local : null, sensitivity: sens,
-      walkForward: wf, alpha, regimes: reg ? { table: reg.table, rules: reg.rules, labels: { trend: downsampleLabels(reg.labels.trend), vol: downsampleLabels(reg.labels.vol), stress: downsampleLabels(reg.labels.stress) } } : null,
+      walkForward: wf, alpha, regimes: reg ? { table: reg.table, rules: reg.rules, labels: { trend: downsampleLabels(reg.labels.trend), vol: downsampleLabels(reg.labels.vol), stress: downsampleLabels(reg.labels.stress), phase: downsampleLabels(reg.labels.phase) } } : null,
       series, methodology: METHODOLOGY, inflationAnn: inflation,
+      pboCompare: { ...pboCmp, designs: pboCmp.designs.map(d => ({ ...d, logits: downsample(d.logits, 1500) })) },
+      stepdown: { pWinner: stepm.pAdj[best], nSignificant: stepm.nSignificant, alpha: 0.05, top: stepm.order.slice(0, 10).map(j => ({ k: j, label: trials[j].label, srAnn: srIS[j] * ann, pAdj: stepm.pAdj[j] })) },
+      agreement, costModel: cm,
       ms: Date.now() - t0,
     };
   }
@@ -755,7 +825,7 @@
       const ms = sw.trials.map(t => S.perfMetrics(t.ret.subarray(0, nIS), ppy));
       const w = argmaxBy(ms, metric);
       winners.push(scoreOf(ms[w], metric)); winnersSR.push(ms[w].srAnn); labels.push(sw.trials[w].label);
-      if (onProgress) onProgress(k + 1, M);
+      if (onProgress) onProgress(k + 1, M, winnersSR);
     }
     return { winners, winnersSR, labels, M, seed, metric, nIS, ppy };
   }
@@ -775,16 +845,199 @@
    * Every test has a documented pass / warn / fail rule (`rule`); 'n/a' when the
    * data cannot support it. Deterministic given cfg (shuffles are seeded).
    */
+
+
+  // ------------------------------------------- v4: families & portfolios ----
+
+  /** Per-variant in-sample/out-of-sample metrics for a subset of columns. */
+  function familyStats(cols, nIS, nOOS, ppy, metric, costBps) {
+    const isM = cols.map(t => sliceMetrics(t, 0, nIS, ppy, costBps));
+    const w = argmaxBy(isM, metric);
+    return { isM, w };
+  }
+
+  /**
+   * Strategy-family comparison with family-level multiple testing. Every
+   * family is swept on the same data and warm-up. Each family's winner is
+   * deflated twice: by its own family's effective trials (what a researcher
+   * who reports only the chosen family would do) and by the effective trials
+   * of all families pooled (the honest count, since the family was itself
+   * selected). A bootstrap max-Sharpe test over the pooled set gives a
+   * family-wise p-value for the overall winner.
+   */
+  function familyComparison(cfg, onProgress, isCancelled) {
+    const prog = (s, f) => onProgress && onProgress(s, f);
+    cfg = normalizeConfig(cfg);
+    if (cfg.source === 'variants' || cfg.source === 'arrays') throw new Error('Family comparison needs prices or simulated data.');
+    prog('Sweeping every strategy family', 0.05);
+    const Bt = buildTrials({ ...cfg, family: 'all' });
+    if (!Bt.ok) throw new Error((Bt.report.errors[0] || {}).msg || 'Data could not be loaded.');
+    const { trials, ppy } = Bt, { nIS, nOOS } = Bt.split, ann = Math.sqrt(ppy), metric = cfg.metric;
+    const isCols = trials.map(t => t.ret.subarray(0, nIS));
+    const srIS = isCols.map(c => S.sharpe(c));
+    prog('Estimating pooled effective trials', 0.2);
+    const pooledEff = S.effectiveTrialsV2(isCols, { maxN: 500 });
+    const mu = srIS.reduce((a, b) => a + b, 0) / srIS.length;
+    const vPool = Math.max(srIS.reduce((a, b) => a + (b - mu) ** 2, 0) / Math.max(1, srIS.length - 1), 1 / (nIS - 1));
+    const keys = Object.keys(FAMILIES);
+    const fams = [];
+    keys.forEach((key, fi) => {
+      if (isCancelled && isCancelled()) throw new Error('cancelled');
+      prog(`Evaluating ${FAMILIES[key].short}`, 0.25 + 0.45 * fi / keys.length);
+      const idx = trials.map((t, k) => t.fam === key ? k : -1).filter(k => k >= 0);
+      const cols = idx.map(k => isCols[k]);
+      const sub = idx.map(k => trials[k]);
+      const { isM, w } = familyStats(sub, nIS, nOOS, ppy, metric, cfg.costBps);
+      const m = isM[w], k = idx[w];
+      const eff = S.effectiveTrialsV2(cols, { maxN: 500 });
+      const srs = cols.map(c => S.sharpe(c)); const mf = srs.reduce((a, b) => a + b, 0) / srs.length;
+      const vF = Math.max(srs.reduce((a, b) => a + (b - mf) ** 2, 0) / Math.max(1, srs.length - 1), 1 / (nIS - 1));
+      const dOwn = S.dsrExact(m.sr, nIS, m.skew, m.kurt, Math.max(1, eff.central), vF).dsr;
+      const dPool = S.dsrExact(m.sr, nIS, m.skew, m.kurt, Math.max(1, pooledEff.central), vPool).dsr;
+      const dPoolNull = S.dsrExact(m.sr, nIS, m.skew, m.kurt, Math.max(1, pooledEff.central), 1 / (nIS - 1)).dsr;
+      const g = FAMILIES[key].grid(cfg.gridN);
+      const land = RS.landscape(sub.map((t, q) => ({ i: t.i, j: t.j, v: isM[q].srAnn })), g.xs.length, g.ys.length, sub[w].i, sub[w].j);
+      let pbo = null; try { pbo = S.cscvMetric(cols, chooseS(nIS, cols.length, 10, metric), metric, ppy).pbo; } catch (e) { pbo = null; }
+      const oos = nOOS ? sliceMetrics(trials[k], nIS, nIS + nOOS, ppy, cfg.costBps) : null;
+      fams.push({ key, name: FAMILIES[key].name, short: FAMILIES[key].short, N: idx.length, nEff: eff.central, winner: { k, label: trials[k].label },
+        sharpe: m.srAnn, sortino: m.sortino, calmar: m.calmar, cagr: m.cagr, mdd: m.mdd, turnover: m.turnover,
+        oosSR: oos ? oos.srAnn : null, dsrOwn: dOwn, dsrPooled: dPool, dsrPooledNull: dPoolNull, pbo, stability: land ? land.score : null, landscapeClass: land ? land.cls : null });
+    });
+    prog('Bootstrapping the pooled search', 0.75);
+    const best = argmaxBy(trials.map(t => sliceMetrics(t, 0, nIS, ppy, cfg.costBps)), metric);
+    const block = Math.max(5, Math.round(Math.pow(nIS, 1 / 3)));
+    const Bn = Math.min(cfg.B || 300, 300);
+    const boot = S.bootstrapMoments(isCols, Bn, block, subSeed(cfg.seed || 7, 2027), f => prog('Bootstrapping the pooled search', 0.75 + 0.2 * f));
+    const hc = S.bootstrapHaircut(isCols, boot, srIS, best);
+    const fb = fams.find(f => f.winner.k === best) || fams.reduce((a, b) => (b.sharpe > a.sharpe ? b : a));
+    prog('Done', 1);
+    return {
+      families: fams, pooled: { N: trials.length, nEff: pooledEff.central, aggressive: pooledEff.aggressive, conservative: pooledEff.conservative },
+      overall: { family: fb.key, label: trials[best].label, sharpe: srIS[best] * ann, dsrOwn: fb.dsrOwn, dsrPooled: fb.dsrPooled, dsrPooledNull: fb.dsrPooledNull, bootP: hc.pAdj, B: Bn, block },
+      varianceNote: 'Pooled DSR uses the same variance rule as the main analysis: max(cross-sectional variance of variant Sharpe ratios, 1/(T−1)). When families differ genuinely in true Sharpe, the cross-sectional variance mixes true dispersion with noise and makes the deflation very strict; the null-variance column (1/(T−1)) is the pure selection-luck benchmark. The pooled bootstrap p-value does not depend on this choice.',
+      metric, years: nIS / ppy, note: 'Selecting the best family after trying several is itself a multiple test: the pooled deflation and the pooled bootstrap count every variant of every family.',
+    };
+  }
+
+  /** Average-linkage clustering of a correlation matrix at threshold rho. */
+  function corrClusters(R, n, rho = 0.5) {
+    let cl = Array.from({ length: n }, (_, i) => [i]);
+    const link = (a, b) => { let s = 0; for (const i of a) for (const j of b) s += R[i * n + j]; return s / (a.length * b.length); };
+    for (;;) {
+      let bi = -1, bj = -1, bv = -Infinity;
+      for (let i = 0; i < cl.length; i++) for (let j = i + 1; j < cl.length; j++) { const v = link(cl[i], cl[j]); if (v > bv) { bv = v; bi = i; bj = j; } }
+      if (bi < 0 || bv < rho) break;
+      cl[bi] = cl[bi].concat(cl[bj]); cl.splice(bj, 1);
+    }
+    const label = new Array(n); cl.forEach((c, q) => c.forEach(i => { label[i] = q; }));
+    return { clusters: cl, label, order: cl.flat() };
+  }
+
+  /**
+   * Portfolio-level overfitting. Candidate strategies: the in-sample winner of
+   * each family plus the best variants of distinct correlation clusters of
+   * the configured family (up to 8). Reports the correlation matrix and
+   * clusters, the equal-weight combination, the diversification effect, and
+   * the multiple-testing cost of choosing the best of all 2^K − 1 equal-weight
+   * combinations in sample.
+   */
+  function portfolioAnalysis(cfg, onProgress, isCancelled) {
+    const prog = (s, f) => onProgress && onProgress(s, f);
+    cfg = normalizeConfig(cfg);
+    if (cfg.source === 'variants' || cfg.source === 'arrays') throw new Error('Portfolio analysis needs prices or simulated data.');
+    prog('Building candidate strategies', 0.05);
+    const Bt = buildTrials({ ...cfg, family: 'all' });
+    if (!Bt.ok) throw new Error((Bt.report.errors[0] || {}).msg || 'Data could not be loaded.');
+    const { trials, ppy } = Bt, { nIS, nOOS } = Bt.split, ann = Math.sqrt(ppy), metric = cfg.metric;
+    const isM = trials.map(t => sliceMetrics(t, 0, nIS, ppy, cfg.costBps));
+    const picks = [];
+    for (const key of Object.keys(FAMILIES)) {
+      const idx = trials.map((t, k) => t.fam === key ? k : -1).filter(k => k >= 0);
+      let b = idx[0]; for (const k of idx) if (scoreOf(isM[k], metric) > scoreOf(isM[b], metric)) b = k;
+      picks.push(b);
+    }
+    const isC = k => trials[k].ret.subarray(0, nIS);
+    const corr = (a, b) => { const M = S.corrMatrix([isC(a), isC(b)]); return M[1]; };
+    const own = trials.map((t, k) => t.fam === (cfg.family === 'all' ? 'macross' : cfg.family) ? k : -1).filter(k => k >= 0).sort((a, b) => scoreOf(isM[b], metric) - scoreOf(isM[a], metric));
+    for (const k of own) { if (picks.length >= 8) break; if (picks.includes(k)) continue; if (picks.every(p => Math.abs(corr(p, k)) < 0.5)) picks.push(k); }
+    const K = picks.length;
+    const cols = picks.map(isC);
+    const R = S.corrMatrix(cols);
+    const cl = corrClusters(R, K, 0.5);
+    prog('Evaluating every combination', 0.3);
+    const port = (set, a, b) => { const n = b - a, x = new Float64Array(n); for (const k of set) { const r = trials[k].ret; for (let i = 0; i < n; i++) x[i] += r[a + i] / set.length; } return x; };
+    const all = picks;
+    const eqIS = port(all, 0, nIS), eqOOS = nOOS ? port(all, nIS, nIS + nOOS) : null;
+    const sds = picks.map(k => S.moments(isC(k)).std), sdP = S.moments(eqIS).std;
+    const divRatio = sdP > 0 ? sds.reduce((a, b) => a + b, 0) / K / sdP : 1;
+    const avgSR = picks.reduce((a, k) => a + isM[k].srAnn, 0) / K;
+    const subsets = [], subCols = [];
+    for (let mask = 1; mask < (1 << K); mask++) {
+      const set = picks.filter((_, q) => mask & (1 << q));
+      const x = port(set, 0, nIS);
+      subsets.push({ mask, set, sr: S.sharpe(x) });
+      subCols.push(x);
+      if ((mask & 31) === 0) { prog('Evaluating every combination', 0.3 + 0.4 * mask / (1 << K)); if (isCancelled && isCancelled()) throw new Error('cancelled'); }
+    }
+    let bi = 0; subsets.forEach((s, q) => { if (s.sr > subsets[bi].sr) bi = q; });
+    const bs = subsets[bi];
+    prog('Deflating the best combination', 0.75);
+    const effSub = S.effectiveTrialsV2(subCols, { maxN: 300 });
+    const srs = subsets.map(s => s.sr); const mu = srs.reduce((a, b) => a + b, 0) / srs.length;
+    const V = Math.max(srs.reduce((a, b) => a + (b - mu) ** 2, 0) / Math.max(1, srs.length - 1), 1 / (nIS - 1));
+    const mo = S.moments(subCols[bi]);
+    const effStrat = S.effectiveTrialsV2(trials.map(t => t.ret.subarray(0, nIS)), { maxN: 500 }).central;
+    const dsrSub = S.dsrExact(bs.sr, nIS, mo.skew, mo.kurt, Math.max(1, effSub.central), V).dsr;
+    const dsrAll = S.dsrExact(bs.sr, nIS, mo.skew, mo.kurt, Math.max(1, effSub.central * effStrat), V).dsr;
+    const psrNaive = S.psr(bs.sr, 0, nIS, mo.skew, mo.kurt);
+    const bestOOS = nOOS ? S.sharpe(port(bs.set, nIS, nIS + nOOS)) * ann : null;
+    const curve = x => downsample(Array.from(logEquity(x)), 400);
+    const dd = x => S.maxDrawdown ? S.maxDrawdown(Array.from(logEquity(x)).map(Math.exp)) : null;
+    prog('Done', 1);
+    return {
+      strategies: picks.map((k, q) => ({ k, label: trials[k].label, family: FAMILIES[trials[k].fam].short, srAnn: isM[k].srAnn, oosSR: nOOS ? sliceMetrics(trials[k], nIS, nIS + nOOS, ppy, cfg.costBps).srAnn : null, cluster: cl.label[q] })),
+      corr: Array.from(R, v => Math.round(v * 1000) / 1000), clusters: cl.clusters, order: cl.order,
+      equalWeight: { srIS: S.sharpe(eqIS) * ann, srOOS: eqOOS ? S.sharpe(eqOOS) * ann : null, mdd: S.perfMetrics(eqIS, ppy).mdd, divRatio, avgSR, effect: S.sharpe(eqIS) * ann - avgSR, curve: curve(eqIS) },
+      search: { combinations: subsets.length, nEff: effSub.central, strategyNEff: effStrat, best: { labels: bs.set.map(k => trials[k].label), srIS: bs.sr * ann, srOOS: bestOOS, psrNaive, dsrCombos: dsrSub, dsrAll },
+        distribution: srs.map(v => v * ann) },
+      years: nIS / ppy,
+    };
+  }
+
+  /** How each red-team attack works (shown with its result). */
+  const ATTACK_METHODS = {
+    perturb: 'Compares the winner with the median of its immediate neighbours on the parameter grid (radius 1).',
+    metrics: 'Re-selects the winner by Sharpe, Sortino, Calmar and CAGR and recomputes the deflated Sharpe of each.',
+    periods: 'Splits the in-sample period into two halves and scores the winner on each.',
+    costs: 'Re-prices the winner at twice the assumed cost and at +10 bps per unit of turnover.',
+    shuffle: 'Randomly permutes the time order of the market returns and re-runs the entire search K times (seeded).',
+    bootstrap: 'Recomputes the max-Sharpe bootstrap p-value with half and double the block length and a second seed.',
+    recent: 'Scores the winner on the last half and the last quarter of the in-sample period only.',
+    regimes: 'Scores the winner in each causal market regime with at least a year of data.',
+    search: 'Recomputes the deflated Sharpe as if the effective search had been 2× and 10× larger.',
+    trials: 'Recomputes the deflated Sharpe under each effective-trial estimator.',
+    beta: 'Regresses the winner on the equal-weight market with Newey–West standard errors.',
+    reopt: 'Re-selects the best variant every year on an expanding window and holds it for the next year.',
+    slippage: 'Adds twice the modelled slippage and impact (at least 5 bps) per unit of turnover.',
+    bestyear: "Removes the winner's single best in-sample year and recomputes Sharpe and deflated Sharpe.",
+    worstyear: "Removes the market's worst in-sample year (crash) and recomputes the winner's Sharpe.",
+    universe: "Applies the winner's parameters, without re-selection, to an independent universe (a new draw from the generator, or leave-one-asset-out).",
+    rebalance: 'Holds positions between weekly (5) and monthly (21) rebalances instead of trading every period.',
+    longer: 'Re-runs the selection on in-sample plus out-of-sample data (never the lockbox).',
+    purged: 'Recomputes PBO with purging and an embargo around every test block.',
+    weighting: 'Changes the portfolio weighting (equal ↔ inverse volatility) or, for one asset, applies volatility-targeted sizing.',
+  };
+
   function redTeam(cfg, opts = {}, onProgress, isCancelled) {
     const prog = (s, f) => onProgress && onProgress(s, f);
-    const K = opts.shuffles || 40;
+    const K = opts.shuffles || cfg.shuffles || 40;
     prog('Re-running the analysis', 0.02);
     const r = analyze({ ...cfg, openLockbox: false });
     if (!r.ok) throw new Error('The analysis did not run: ' + (r.report.errors[0] || {}).msg);
     const Bt = buildTrials({ ...cfg, metric: cfg.metric || 'sharpe' });
     const { trials, ppy } = Bt, nIS = Bt.split.nIS, ann = Math.sqrt(ppy), best = r.best, metric = r.selection.metric;
     const tests = [];
-    const T = (id, attack, status, value, detail, rule) => tests.push({ id, attack, status, value, detail, rule });
+    const T = (id, attack, status, value, detail, rule) => tests.push({ id, attack, status, value, detail, rule, method: ATTACK_METHODS[id] || '' });
     const f2 = v => Number.isFinite(v) ? v.toFixed(2) : '—';
 
     // 1. Parameter perturbation
@@ -849,7 +1102,7 @@
 
     // 7. Recent-sample sensitivity
     const q = Math.floor(nIS * 0.75), sLast = S.sharpe(w.subarray(q, nIS)) * ann, sHalf = S.sharpe(w.subarray(half, nIS)) * ann;
-    T('recent', 'Recent-sample sensitivity', sLast >= 0.5 * r.winner.is.srAnn && sLast > 0 ? 'pass' : sLast > 0 ? 'warn' : 'fail', `${f2(sLast)} last quarter`,
+    T('recent', 'Shorter history (recent sample)', sLast >= 0.5 * r.winner.is.srAnn && sLast > 0 ? 'pass' : sLast > 0 ? 'warn' : 'fail', `${f2(sLast)} last quarter`,
       `In-sample Sharpe ${f2(r.winner.is.srAnn)}; last half ${f2(sHalf)}; last quarter ${f2(sLast)}.`, 'pass if the last quarter keeps half the Sharpe; warn if positive; fail otherwise');
 
     // 8. Regime sensitivity
@@ -886,12 +1139,123 @@
         `Re-selecting the best variant every year on an expanding in-sample window and holding it for the next year gave ${f2(wf.srAnn)} over ${(wf.n / ppy).toFixed(1)} years (${wf.reselections} selections, ${wf.switches} changes of winner).`, 'pass if walk-forward Sharpe is positive and at least half the in-sample Sharpe; warn if positive; fail otherwise');
     } else T('reopt', 'Periodic re-optimisation', 'n/a', '—', 'Needs at least three in-sample years.', '—');
 
+
+    // ---------------------------------------------------- v4 attacks ----
+    const c0 = (cfg.costBps || 0) / 1e4;
+    const baseSR = r.winner.is.srAnn;
+    const keep = (v, ref) => v > 0 && v >= 0.5 * ref ? 'pass' : v > 0 ? 'warn' : 'fail';
+    const KEEP_RULE = 'pass if the Sharpe stays positive and keeps at least half its value; warn if it stays positive; fail otherwise';
+    const Vc = r.variance.used / ppy, nC = Math.max(1, r.eff.central);
+    const dsrOf = x => { const mo = S.moments(x); const sr = mo.std > 0 ? mo.mean / mo.std : 0; return S.dsrExact(sr, x.length, mo.skew, mo.kurt, nC, Vc).dsr; };
+
+    // 13. Increased slippage
+    if (trials[best].turn) {
+      const extra = Math.max(2 * (r.costModel ? r.costModel.implicit : 0), 5) / 1e4;
+      const x = new Float64Array(nIS); for (let i = 0; i < nIS; i++) x[i] = w[i] - extra * trials[best].turn[i];
+      const v = S.sharpe(x) * ann;
+      T('slippage', 'Increased slippage', keep(v, baseSR), `${f2(v)} at +${(extra * 1e4).toFixed(1)} bps`,
+        `Adding ${(extra * 1e4).toFixed(1)} bps of slippage per unit of turnover (twice the modelled slippage and impact, at least 5 bps) moves the in-sample Sharpe from ${f2(baseSR)} to ${f2(v)}; DSR ${(dsrOf(x) * 100).toFixed(1)}%.`, KEEP_RULE);
+    } else T('slippage', 'Increased slippage', 'n/a', '—', 'Uploaded returns carry no turnover, so slippage cannot be re-priced.', '—');
+
+    // 14–15. Remove the strategy's best year / the market's worst year
+    const yrs = Math.floor(nIS / ppy);
+    if (yrs >= 3) {
+      const chunk = k => [k * ppy, Math.min(nIS, (k + 1) * ppy)];
+      const without = (k) => { const [a, e] = chunk(k); const x = new Float64Array(nIS - (e - a)); let p = 0; for (let i = 0; i < nIS; i++) if (i < a || i >= e) x[p++] = w[i]; return x; };
+      let bk = 0, bv = -Infinity;
+      for (let k = 0; k < yrs; k++) { const [a, e] = chunk(k); const v = S.sharpe(w.subarray(a, e)); if (v > bv) { bv = v; bk = k; } }
+      const xb = without(bk), vb = S.sharpe(xb) * ann;
+      T('bestyear', 'Remove best year', keep(vb, baseSR), `${f2(vb)} without year ${bk + 1}`,
+        `The winner's best in-sample year (year ${bk + 1}, Sharpe ${f2(bv * ann)}) was removed: Sharpe ${f2(baseSR)} → ${f2(vb)}, DSR ${(dsrOf(xb) * 100).toFixed(1)}%. A result that needs one exceptional year is fragile.`, KEEP_RULE);
+      const ref = Bt.mkt ? Bt.mkt : (() => { const m = new Float64Array(nIS); for (const t of trials) for (let i = 0; i < nIS; i++) m[i] += t.ret[i] / trials.length; return m; })();
+      let wk = 0, wv = Infinity;
+      for (let k = 0; k < yrs; k++) { const [a, e] = chunk(k); let c = 0; for (let i = a; i < e; i++) c += Math.log1p(Math.max(ref[i], -0.99)); if (c < wv) { wv = c; wk = k; } }
+      const xw = without(wk), vw = S.sharpe(xw) * ann;
+      T('worstyear', 'Remove worst market year', keep(vw, baseSR), `${f2(vw)} without year ${wk + 1}`,
+        `The ${Bt.mkt ? 'market' : 'average variant'}'s worst in-sample year (year ${wk + 1}, ${(Math.expm1(wv) * 100).toFixed(1)}%) was removed: Sharpe ${f2(baseSR)} → ${f2(vw)}. Strategies that earn mainly by avoiding or shorting one crash fail here.`, KEEP_RULE);
+    } else {
+      T('bestyear', 'Remove best year', 'n/a', '—', 'Needs at least three in-sample years.', '—');
+      T('worstyear', 'Remove worst market year', 'n/a', '—', 'Needs at least three in-sample years.', '—');
+    }
+
+    // 16. Alternate universe
+    const tb = trials[best];
+    if (cfg.source === 'synthetic') {
+      const famKey = tb.fam || cfg.family;
+      const fam = FAMILIES[famKey];
+      const days = Bt.warm + nIS;
+      const u = simulateUniverse({ days, seed: subSeed(cfg.seed || 7, 7717), vol: cfg.vol, drift: cfg.drift || 0, trend: cfg.trend, regimeDays: cfg.regimeDays, assets: cfg.assets || 1, corr: cfg.assetCorr, edgeFraction: cfg.edgeFraction });
+      const rr = variantReturns(u.logRets.map(prepAsset), fam, tb.x, tb.y, cfg, Bt.warm).ret;
+      const mo = S.moments(rr), v = (mo.std > 0 ? mo.mean / mo.std : 0) * ann, ps = S.psr(mo.std > 0 ? mo.mean / mo.std : 0, 0, rr.length, mo.skew, mo.kurt);
+      T('universe', 'Alternate universe', ps >= 0.95 ? 'pass' : v > 0 ? 'warn' : 'fail', `${f2(v)}, PSR ${(ps * 100).toFixed(0)}%`,
+        `The winner's exact parameters (${tb.label}) were applied, without re-selection, to an independent market drawn from the same generator (seed ${subSeed(cfg.seed || 7, 7717)}) over ${(nIS / ppy).toFixed(1)} years: Sharpe ${f2(v)}, PSR(0) ${(ps * 100).toFixed(1)}%.`, 'pass if PSR(0) ≥ 95% on the new universe; warn if the Sharpe is positive; fail otherwise');
+    } else if (Bt.universe && Bt.universe.length >= 2) {
+      const fam = FAMILIES[tb.fam || cfg.family];
+      const res = Bt.universe.map((_, drop) => {
+        const sub = Bt.universe.filter((__, i) => i !== drop).map(prepAsset);
+        return S.sharpe(variantReturns(sub, fam, tb.x, tb.y, cfg, Bt.warm).ret.subarray(0, nIS)) * ann;
+      });
+      const pos = res.filter(v => v > 0).length;
+      T('universe', 'Alternate universe (leave one asset out)', pos === res.length && Math.min(...res) >= 0.5 * baseSR ? 'pass' : pos === res.length ? 'warn' : 'fail', `${pos} of ${res.length} positive`,
+        'Dropping one asset at a time: ' + res.map((v, i) => `without ${Bt.names[i]} ${f2(v)}`).join('; ') + '.', 'pass if every subset keeps half the Sharpe; warn if every subset stays positive; fail otherwise');
+    } else T('universe', 'Alternate universe', 'n/a', '—', 'Needs simulated data or at least two uploaded assets.', '—');
+
+    // 17. Alternate rebalance frequency
+    if (Bt.universe) {
+      const fam = FAMILIES[tb.fam || cfg.family], prep = Bt.universe.map(prepAsset);
+      const at = k => S.sharpe(variantReturns(prep, fam, tb.x, tb.y, { ...cfg, rebalance: k }, Bt.warm).ret.subarray(0, nIS)) * ann;
+      const wk = at(5), mo = at(21);
+      T('rebalance', 'Alternate rebalance frequency', keep(Math.min(wk, mo), baseSR), `${f2(wk)} weekly, ${f2(mo)} monthly`,
+        `Holding the winner's positions between rebalances every 5 and every 21 periods instead of every period: Sharpe ${f2(baseSR)} → ${f2(wk)} (weekly), ${f2(mo)} (monthly).`, 'applied to the worse of the two: ' + KEEP_RULE);
+    } else T('rebalance', 'Alternate rebalance frequency', 'n/a', '—', 'Needs the underlying prices to re-run the signals.', '—');
+
+    // 18. Longer history: re-select on in-sample + out-of-sample
+    const nO = Bt.split.nOOS;
+    if (nO > 0) {
+      const nL = nIS + nO;
+      const w2 = selectWinner(trials, nL, ppy, metric);
+      const near = Math.abs((trials[w2].i ?? w2) - (tb.i ?? best)) <= 1 && Math.abs((trials[w2].j ?? 0) - (tb.j ?? 0)) <= 1;
+      const cols = trials.map(t => t.ret.subarray(0, nL));
+      const srs = cols.map(c => S.sharpe(c)); const mu = srs.reduce((a, b) => a + b, 0) / srs.length;
+      const vc = Math.max(srs.reduce((a, b) => a + (b - mu) ** 2, 0) / Math.max(1, srs.length - 1), 1 / (nL - 1));
+      const mo = S.moments(cols[w2]); const d = S.dsrExact(srs[w2], nL, mo.skew, mo.kurt, nC, vc).dsr;
+      T('longer', 'Longer history', near && d >= 0.95 ? 'pass' : near || d >= 0.95 ? 'warn' : 'fail', `${trials[w2].label}, DSR ${(d * 100).toFixed(0)}%`,
+        `Selecting on in-sample plus out-of-sample data (${(nL / ppy).toFixed(1)} years) picks ${trials[w2].label}${w2 === best ? ' (the same winner)' : near ? ' (an adjacent setting)' : ` instead of ${tb.label}`}, with DSR ${(d * 100).toFixed(1)}% at the central trial count. The lockbox is not used.`, 'pass if the same or an adjacent winner is chosen and stays significant; warn if only one holds; fail if neither');
+    } else T('longer', 'Longer history', 'n/a', '—', 'Needs an out-of-sample period to extend the selection window.', '—');
+
+    // 19. Purged validation
+    if (r.pboCompare) {
+      const pc = r.pboCompare, both = pc.designs.find(d => d.key === 'both');
+      T('purged', 'Purged and embargoed validation', both.pbo >= 0.5 ? 'fail' : pc.disagree ? 'warn' : 'pass', `PBO ${(pc.range[0] * 100).toFixed(0)}–${(pc.range[1] * 100).toFixed(0)}%`,
+        pc.designs.map(d => `${d.label} ${(d.pbo * 100).toFixed(1)}%`).join('; ') + ` (purge ${pc.purge}, embargo ${pc.embargo} periods).`, 'pass if PBO < 50% under every design; warn if the conclusion depends on the design; fail if PBO ≥ 50% with purging and embargo');
+    }
+
+    // 20. Different portfolio weighting / position sizing
+    if (Bt.universe && Bt.universe.length > 1) {
+      const fam = FAMILIES[tb.fam || cfg.family], prep = Bt.universe.map(prepAsset);
+      const alt = (cfg.weighting || 'equal') === 'equal' ? 'invvol' : 'equal';
+      const v = S.sharpe(variantReturns(prep, fam, tb.x, tb.y, { ...cfg, weighting: alt }, Bt.warm).ret.subarray(0, nIS)) * ann;
+      T('weighting', 'Different portfolio weighting', keep(v, baseSR), `${f2(v)} ${alt === 'invvol' ? 'inverse-vol' : 'equal'}`,
+        `Switching the portfolio from ${cfg.weighting === 'invvol' ? 'inverse-volatility' : 'equal'} to ${alt === 'invvol' ? 'inverse-volatility' : 'equal'} weights: Sharpe ${f2(baseSR)} → ${f2(v)}.`, KEEP_RULE);
+    } else {
+      // single series: volatility-targeted sizing using the strategy's own trailing 63-period volatility (causal)
+      const x = new Float64Array(nIS); let s1 = 0, s2 = 0, n = 0; const target = S.moments(w.subarray(0, nIS)).std;
+      for (let i = 0; i < nIS; i++) {
+        const sd = n >= 20 ? Math.sqrt(Math.max(s2 / n - (s1 / n) ** 2, 1e-14)) : target;
+        x[i] = w[i] * Math.min(2, target / sd);
+        s1 += w[i]; s2 += w[i] * w[i]; n++;
+        if (n > 63) { s1 -= w[i - 63]; s2 -= w[i - 63] * w[i - 63]; n--; }
+      }
+      const v = S.sharpe(x) * ann;
+      T('weighting', 'Different position sizing', keep(v, baseSR), `${f2(v)} vol-targeted`,
+        `Scaling the winner's positions by target volatility over its own trailing 63-period volatility (capped at 2×, using past data only): Sharpe ${f2(baseSR)} → ${f2(v)}.`, KEEP_RULE);
+    }
     prog('Done', 1);
     const counts = { pass: 0, warn: 0, fail: 0, 'n/a': 0 };
     for (const t of tests) counts[t.status]++;
     return { tests, counts, shuffles: K, seed: subSeed(cfg.seed || 7, 4049), experimentDigestInput: { N: r.N, best: r.best } };
   }
 
-  return { VERSION, METHODOLOGY, normalizeConfig, redTeam, syntheticKey, rng, subSeed, simulateMarket, simulateUniverse, FAMILIES, prepAsset, variantReturns, sweep, warmUp,
+  return { VERSION, METHODOLOGY, ATTACK_METHODS, normalizeConfig, redTeam, familyComparison, portfolioAnalysis, corrClusters, syntheticKey, rng, subSeed, simulateMarket, simulateUniverse, FAMILIES, prepAsset, variantReturns, sweep, warmUp,
     parseCSV, inferPeriodsPerYear, pricesFromCSV, matrixFromCSV, buildTrials, leakageChecks, analyze, nullProcess, compareToNull };
 });

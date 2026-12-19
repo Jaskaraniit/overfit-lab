@@ -28,3 +28,16 @@ jobs:
       - run: pip install numpy scipy pandas statsmodels
       - name: Cross-check against NumPy / SciPy / statsmodels
         run: python tests/crosscheck.py
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright
+      - name: Serve the app
+        run: python3 -m http.server 8766 &
+      - name: Browser suite (headless Chrome)
+        run: python3 tests/e2e.py http://localhost:8766/index.html

@@ -28,7 +28,7 @@
   // ------------------------------------------------------------ costs ----
 
   /** Default cost grid in basis points per unit of turnover. */
-  const COST_LEVELS = [0, 1, 2, 5, 10, 15, 25, 50, 75, 100];
+  const COST_LEVELS = [0, 1, 2, 5, 10, 15, 20, 30, 50, 75, 100];
 
   /**
    * Re-price every variant at each cost level from its gross returns.
@@ -38,6 +38,28 @@
    * (N fixed at nTrials). Break-even levels are linear interpolations between
    * grid points: approximate by construction.
    */
+
+  /**
+   * Execution-cost model, all in basis points per unit of turnover (one unit =
+   * 100% of capital traded once). Explicit: commission + exchange fees + half
+   * the quoted spread. Implicit: slippage + market impact, with impact from the
+   * square-root law: impact = k × σ_daily(bps) × sqrt(participation), where
+   * participation = position size / average daily traded value (liquidity).
+   * Without a model, the single costBps figure is treated as explicit cost.
+   */
+  const COST_DEFAULTS = { commission: 1, fees: 0.3, spread: 1.4, slippage: 0.5, impactK: 0.1, dailyVolBps: 113, positionSize: 1e6, adv: 1e9 };
+  function costBreakdown(model, totalBps) {
+    if (!model) return { commission: totalBps, fees: 0, spread: 0, slippage: 0, impact: 0, participation: 0, explicit: totalBps, implicit: 0, total: totalBps, modelled: false };
+    const m = { ...COST_DEFAULTS, ...model };
+    const participation = m.adv > 0 ? Math.min(1, m.positionSize / m.adv) : 0;
+    const impact = m.impactK * m.dailyVolBps * Math.sqrt(participation);
+    const explicit = m.commission + m.fees + m.spread / 2;
+    const implicit = m.slippage + impact;
+    const r = v => Math.round(v * 100) / 100;
+    return { commission: m.commission, fees: m.fees, spread: m.spread, slippage: m.slippage, impactK: m.impactK, dailyVolBps: m.dailyVolBps,
+      positionSize: m.positionSize, adv: m.adv, participation, impact: r(impact), explicit: r(explicit), implicit: r(implicit), total: r(explicit + implicit), modelled: true };
+  }
+
   function costCurve(trials, nIS, ppy, c0bps, winner, nTrials, levels = COST_LEVELS) {
     if (!trials[0].turn) return null;
     const c0 = c0bps / 1e4, ann = Math.sqrt(ppy);
@@ -157,7 +179,7 @@
   // ---------------------------------------------------------- regimes ----
 
   /** Documented regime rules (all causal: decided with data up to t-1). */
-  const REGIME_RULES = { trendLookback: 126, volLookback: 63, crisisDrawdown: 0.2 };
+  const REGIME_RULES = { trendLookback: 126, volLookback: 63, crisisDrawdown: 0.2, recoveryDrawdown: 0.1, recoveryLookback: 63 };
 
   /**
    * Label every period by market regime and measure the strategy in each.
@@ -165,12 +187,15 @@
    *   high / low vol    trailing 63-period volatility above / below the median
    *                     of all its earlier values (expanding)
    *   crisis / normal   market drawdown from its running peak beyond 20%
+   *   recovery          market at least 10% below its running peak but with a
+   *                     positive trailing 63-period return (rebounding)
    * The first 126 periods are a warm-up and are not labelled.
    */
-  function regimes(strat, mkt, ppy, rules = REGIME_RULES) {
+  function regimes(strat, mkt, ppy, rules = REGIME_RULES, turn = null) {
+    rules = { ...REGIME_RULES, ...rules };
     const T = Math.min(strat.length, mkt.length);
     const L = rules.trendLookback, Vl = rules.volLookback;
-    const lab = { trend: new Array(T).fill(null), vol: new Array(T).fill(null), stress: new Array(T).fill(null) };
+    const lab = { trend: new Array(T).fill(null), vol: new Array(T).fill(null), stress: new Array(T).fill(null), phase: new Array(T).fill(null) };
     const lmk = mkt.map(r => Math.log1p(Math.max(r, -0.999999)));
     const cum = new Float64Array(T + 1); for (let t = 0; t < T; t++) cum[t + 1] = cum[t] + lmk[t];
     const vols = [];
@@ -187,17 +212,21 @@
         vols.push(v); insert(v);
       }
       if (t >= L) lab.stress[t] = (peak - eq) > -Math.log(1 - rules.crisisDrawdown) ? 'crisis' : 'normal';
+      if (t >= L && (peak - eq) > -Math.log(1 - rules.recoveryDrawdown) && cum[t] - cum[t - rules.recoveryLookback] > 0) lab.phase[t] = 'recovery';
       eq += lmk[t]; if (eq > peak) peak = eq;
     }
     const stats = {};
-    for (const dim of ['trend', 'vol', 'stress']) for (let t = 0; t < T; t++) {
+    const tv = {};
+    for (const dim of ['trend', 'vol', 'stress', 'phase']) for (let t = 0; t < T; t++) {
       const k = lab[dim][t]; if (!k) continue;
       (stats[k] = stats[k] || []).push(strat[t]);
+      if (turn) (tv[k] = tv[k] || []).push(turn[t]);
     }
-    const order = ['bull', 'bear', 'high vol', 'low vol', 'crisis', 'normal'];
+    const order = ['bull', 'bear', 'high vol', 'low vol', 'crisis', 'recovery', 'normal'];
     const table = order.filter(k => stats[k]).map(k => {
       const m = S.perfMetrics(Float64Array.from(stats[k]), ppy);
-      return { regime: k, n: stats[k].length, years: stats[k].length / ppy, srAnn: m.srAnn, annRet: m.mean * ppy, vol: m.vol, mdd: m.mdd, hit: m.hitRate };
+      const to = tv[k] ? tv[k].reduce((a, b) => a + b, 0) / tv[k].length * ppy : null;
+      return { regime: k, n: stats[k].length, years: stats[k].length / ppy, srAnn: m.srAnn, annRet: m.mean * ppy, cagr: m.cagr, vol: m.vol, mdd: m.mdd, hit: m.hitRate, turnover: to };
     });
     return { labels: lab, table, rules };
   }
@@ -207,21 +236,24 @@
   /** Rolling statistics over a window W (periods). Values before W are null. */
   function rolling(ret, mkt, turn, W, ppy) {
     const T = ret.length, ann = Math.sqrt(ppy);
-    const out = { sharpe: [], vol: [], ret: [], beta: [], turnover: [], dd: [] };
-    let s = 0, q = 0, sm = 0, qm = 0, sxy = 0, st = 0, eq = 0, peak = 0;
+    const out = { sharpe: [], vol: [], ret: [], beta: [], alpha: [], hit: [], turnover: [], dd: [] };
+    let s = 0, q = 0, sm = 0, qm = 0, sxy = 0, st = 0, eq = 0, peak = 0, pos = 0;
     for (let t = 0; t < T; t++) {
       const x = ret[t], y = mkt ? mkt[t] : 0;
-      s += x; q += x * x; sm += y; qm += y * y; sxy += x * y; if (turn) st += turn[t];
-      if (t >= W) { const a = ret[t - W], b = mkt ? mkt[t - W] : 0; s -= a; q -= a * a; sm -= b; qm -= b * b; sxy -= a * b; if (turn) st -= turn[t - W]; }
+      s += x; q += x * x; sm += y; qm += y * y; sxy += x * y; if (turn) st += turn[t]; if (x > 0) pos++;
+      if (t >= W) { const a = ret[t - W], b = mkt ? mkt[t - W] : 0; s -= a; q -= a * a; sm -= b; qm -= b * b; sxy -= a * b; if (turn) st -= turn[t - W]; if (a > 0) pos--; }
       eq += Math.log1p(Math.max(x, -0.999999)); if (eq > peak) peak = eq;
       out.dd.push(-Math.expm1(-(peak - eq)));
-      if (t < W - 1) { for (const k of ['sharpe', 'vol', 'ret', 'beta', 'turnover']) out[k].push(null); continue; }
+      if (t < W - 1) { for (const k of ['sharpe', 'vol', 'ret', 'beta', 'alpha', 'hit', 'turnover']) out[k].push(null); continue; }
       const m = s / W, v = Math.max((q - s * s / W) / (W - 1), 0);
       out.sharpe.push(v > 0 ? m / Math.sqrt(v) * ann : 0);
       out.vol.push(Math.sqrt(v) * ann);
       out.ret.push(m * ppy);
       const vm = (qm - sm * sm / W) / (W - 1);
-      out.beta.push(mkt && vm > 0 ? ((sxy - s * sm / W) / (W - 1)) / vm : null);
+      const beta = mkt && vm > 0 ? ((sxy - s * sm / W) / (W - 1)) / vm : null;
+      out.beta.push(beta);
+      out.alpha.push(beta === null ? null : (m - beta * sm / W) * ppy);
+      out.hit.push(pos / W);
       out.turnover.push(turn ? st / W * ppy : null);
     }
     return out;
@@ -337,7 +369,7 @@
         for (let i = 0; i < N; i++) { const mu = s[i] / T, v = (q[i] - s[i] * s[i] / T) / (T - 1); const sr = v > 0 ? mu / Math.sqrt(v) : 0; if (sr > m) m = sr; }
       }
       maxima[k] = m * ann;
-      if (onProgress && (k & 63) === 0) onProgress(k / sims);
+      if (onProgress && (k & 63) === 0) onProgress(k / sims, (k & 1023) === 0 && k > 0 ? { kind: 'maxima', sample: Array.from(maxima.subarray(0, k).filter((_, i) => i % Math.max(1, Math.floor(k / 1500)) === 0)) } : null);
       if (isCancelled && (k & 255) === 0 && isCancelled()) throw new Error('cancelled');
     }
     const qs = { p50: S.quantile(maxima, 0.5), p90: S.quantile(maxima, 0.9), p95: S.quantile(maxima, 0.95), p99: S.quantile(maxima, 0.99) };
@@ -358,5 +390,5 @@
     return { p: (ge + 1) / (n + 1), pCI: wilson(ge, n), percentile: 1 - ge / n, n, exceed: ge };
   }
 
-  return { COST_LEVELS, costCurve, LANDSCAPE, landscape, slices, REGIME_RULES, regimes, rolling, walkForward, nwAlpha, trialSensitivity, parametricNull, wilson, locate };
+  return { COST_LEVELS, costCurve, LANDSCAPE, landscape, slices, REGIME_RULES, regimes, rolling, walkForward, nwAlpha, trialSensitivity, parametricNull, wilson, locate, COST_DEFAULTS, costBreakdown };
 });

@@ -1,0 +1,978 @@
+{
+  "schema": "overfit-lab/experiment@4",
+  "id": "OL-C1D43A9432",
+  "created": "2026-12-20T10:00:00+00:00",
+  "software": {
+    "name": "Overfit Lab",
+    "version": "4.0.0"
+  },
+  "methodologyVersion": "M4.0",
+  "dataset": {
+    "kind": "synthetic",
+    "hash": "caa1c1b8669b7b5344486648ee6eabf10d59e548a3c28d9b03b81bbba106ea0a",
+    "rows": 3528,
+    "assets": [
+      "Asset"
+    ],
+    "description": "Simulated GARCH-t market, seed 34"
+  },
+  "config": {
+    "source": "synthetic",
+    "family": "macross",
+    "gridN": 12,
+    "costBps": 2,
+    "longShort": true,
+    "metric": "sharpe",
+    "seed": 34,
+    "years": 10,
+    "oosYears": 1,
+    "lockYears": 2,
+    "vol": 0.18,
+    "drift": 0,
+    "trend": 0.35,
+    "regimeDays": 150,
+    "assets": 1,
+    "assetCorr": 0.3,
+    "weighting": "equal",
+    "S": 14,
+    "B": 500,
+    "block": 0
+  },
+  "searchSpace": {
+    "family": "Moving-average crossover",
+    "variants": 129,
+    "grid": {
+      "xs": [
+        3,
+        4,
+        5,
+        7,
+        9,
+        12,
+        15,
+        20,
+        27,
+        35,
+        46,
+        60
+      ],
+      "ys": [
+        20,
+        25,
+        32,
+        40,
+        50,
+        63,
+        79,
+        100,
+        126,
+        158,
+        199,
+        250
+      ],
+      "xLabel": "fast window",
+      "yLabel": "slow window"
+    }
+  },
+  "selectionMetric": "sharpe",
+  "seeds": {
+    "market": 34,
+    "bootstrap": 1068040698,
+    "nullProcess": null,
+    "universes": 20261219
+  },
+  "protocol": null,
+  "declaredSearch": null,
+  "methodology": {
+    "sample": {
+      "inSample": 2520,
+      "outOfSample": 252,
+      "lockbox": 504,
+      "warmUp": 252,
+      "periodsPerYear": 252
+    },
+    "deflatedSharpe": "PSR against the exact expected maximum of N i.i.d. normal Sharpe estimates; V = max(cross-sectional variance, 1/(T-1)); paper closed form reported for reference",
+    "effectiveTrials": {
+      "aggressive": "min(participation ratio, effective rank)",
+      "central": "effective rank",
+      "conservative": "max(90% variance components, clusters at rho 0.5, effective rank)",
+      "bootstrapImplied": "N whose exact E[max] equals the bootstrap null mean of max(SR*-SR)"
+    },
+    "bootstrap": {
+      "method": "Politis-Romano stationary bootstrap",
+      "B": 500,
+      "meanBlock": 14,
+      "seed": 1068040698
+    },
+    "cscv": {
+      "blocks": 14,
+      "blockLength": 180,
+      "splits": 3432,
+      "metric": "sharpe"
+    },
+    "verdictThresholds": {
+      "dsr": 0.95,
+      "dsrLuck": 0.5,
+      "pTest": 0.05,
+      "pLuck": 0.1,
+      "pbo": 0.5,
+      "metricAgreement": 0.75,
+      "against": 0.05
+    },
+    "landscapeThresholds": {
+      "moranRandom": 0.2,
+      "ratioPeak": 0.5,
+      "ratioPlateau": 0.8,
+      "radius": 1
+    },
+    "regimeRules": {
+      "trendLookback": 126,
+      "volLookback": 63,
+      "crisisDrawdown": 0.2,
+      "recoveryDrawdown": 0.1,
+      "recoveryLookback": 63
+    }
+  },
+  "winner": {
+    "label": "MA 5/40",
+    "params": {
+      "x": 5,
+      "y": 40
+    },
+    "inSample": {
+      "srAnn": 1.6438081334966526,
+      "sortinoAnn": 2.5465057316842556,
+      "calmar": 1.1942345616105756,
+      "cagr": 0.2923096885081077,
+      "vol": 0.16426856906292328,
+      "mdd": 0.24476739989327664,
+      "hitRate": 0.5428571428571428,
+      "turnover": 13.4,
+      "costDrag": 0.00268,
+      "gross": 1,
+      "net": -0.10555555555555556,
+      "effPositions": 1,
+      "skew": 0.12851066264477412,
+      "kurt": 6.158211868324956,
+      "sr": 0.10355017915089061
+    },
+    "grossSharpe": 1.66009221207663
+  },
+  "validation": {
+    "psr0": 0.9999998980767303,
+    "dsr": {
+      "aggressive": {
+        "n": 2.6885513568238992,
+        "dsr": 0.9999920293486927,
+        "sr0Ann": 0.2785764350044616
+      },
+      "central": {
+        "n": 5.7523398365747695,
+        "dsr": 0.9999213639513258,
+        "sr0Ann": 0.4481416457900202
+      },
+      "conservative": {
+        "n": 8,
+        "dsr": 0.9998242891768951,
+        "sr0Ann": 0.5130571607315745
+      },
+      "bootstrap": {
+        "n": 7.470431745700006,
+        "dsr": 0.9998501505575671,
+        "sr0Ann": 0.49994335496312164
+      },
+      "raw": {
+        "n": 129,
+        "dsr": 0.9873599555378471,
+        "sr0Ann": 0.9360519834665344
+      },
+      "session": {
+        "n": 129,
+        "dsr": 0.9873599555378471,
+        "sr0Ann": 0.9360519834665344
+      }
+    },
+    "dsrPaperFormula": {
+      "dsr": 0.9999088950493811,
+      "sr0Ann": 0.4597879987875022
+    },
+    "minTrackRecordYears": 1.005761468176218,
+    "minTrackRecordDeflatedYears": 1.8974460716539234,
+    "effectiveTrials": {
+      "N": 129,
+      "aggressive": 2.6885513568238992,
+      "central": 5.7523398365747695,
+      "conservative": 8,
+      "implied": 7.470431745700006,
+      "degenerate": 0,
+      "subsampled": false
+    },
+    "trialBreakEven": {
+      "n": 653.553497529871,
+      "never": false
+    },
+    "haircut": {
+      "bootstrap": {
+        "pAdj": 0.001996007984031936,
+        "pSingle": 1.0062582678216359e-7,
+        "srAnn": 0.9103539461207467,
+        "haircut": 0.4461920904453289
+      },
+      "bhy": {
+        "srAnn": 1.4779496336137927,
+        "haircut": 0.10089894100356545,
+        "pAdj": 0.000002958399307395609
+      },
+      "bonferroni": {
+        "srAnn": 1.5350964782977632,
+        "haircut": 0.06613402926024081
+      }
+    },
+    "realityCheck": {
+      "stat": 0.053790468716843884,
+      "p": 0
+    },
+    "spa": {
+      "stat": 4.9630045437579975,
+      "pLower": 0,
+      "pConsistent": 0,
+      "pUpper": 0
+    },
+    "pbo": 0.3548951048951049,
+    "pLossOOS": 0.0011655011655011655,
+    "degradation": {
+      "slope": -0.964809850276401,
+      "intercept": 0.1880918944810911,
+      "r2": 0.5006477817797453
+    },
+    "robustness": [
+      {
+        "metric": "sharpe",
+        "name": "Sharpe ratio",
+        "winner": 26,
+        "label": "MA 5/40",
+        "score": 1.6438081334966526,
+        "srAnn": 1.6438081334966526,
+        "adjSR": 0.9103539461207467,
+        "dsr": 0.9999213639513258,
+        "pBoot": 0.001996007984031936,
+        "pbo": 0.3548951048951049,
+        "oosSR": 2.275953687565564,
+        "reading": "evidence"
+      },
+      {
+        "metric": "sortino",
+        "name": "Sortino ratio",
+        "winner": 26,
+        "label": "MA 5/40",
+        "score": 2.5465057316842556,
+        "srAnn": 1.6438081334966526,
+        "adjSR": 0.9103539461207467,
+        "dsr": 0.9999213639513258,
+        "pBoot": 0.001996007984031936,
+        "pbo": 0.34523809523809523,
+        "oosSR": 2.275953687565564,
+        "reading": "evidence"
+      },
+      {
+        "metric": "calmar",
+        "name": "Calmar ratio",
+        "winner": 20,
+        "label": "MA 12/32",
+        "score": 1.6112496106898708,
+        "srAnn": 1.5398484665353458,
+        "adjSR": 0.9103539461207467,
+        "dsr": 0.9996909115595335,
+        "pBoot": 0.001996007984031936,
+        "pbo": 0.27380952380952384,
+        "oosSR": 1.8702047586332127,
+        "reading": "evidence"
+      },
+      {
+        "metric": "cagr",
+        "name": "CAGR",
+        "winner": 26,
+        "label": "MA 5/40",
+        "score": 0.2923096885081077,
+        "srAnn": 1.6438081334966526,
+        "adjSR": 0.9103539461207467,
+        "dsr": 0.9999213639513258,
+        "pBoot": 0.001996007984031936,
+        "pbo": 0.373015873015873,
+        "oosSR": 2.275953687565564,
+        "reading": "evidence"
+      }
+    ],
+    "metricAgreement": 1,
+    "landscape": {
+      "score": 80,
+      "cls": "stable plateau",
+      "ratio": 0.8456677222750894,
+      "moran": 0.8602137269392618
+    },
+    "costs": {
+      "breakEvenSharpeBps": null,
+      "breakEvenDSRBps": 78.4203324124967
+    },
+    "regimes": [
+      {
+        "regime": "bull",
+        "n": 1013,
+        "years": 4.01984126984127,
+        "srAnn": 1.6173321951641393,
+        "annRet": 0.27071538366402237,
+        "cagr": 0.2925391088269425,
+        "vol": 0.16738390818748783,
+        "mdd": 0.1880766686000868,
+        "hit": 0.5419545903257651,
+        "turnover": 12.93583415597236
+      },
+      {
+        "regime": "bear",
+        "n": 1633,
+        "years": 6.48015873015873,
+        "srAnn": 1.5854664396585973,
+        "annRet": 0.25347469053553606,
+        "cagr": 0.27202001496200134,
+        "vol": 0.15987389212105774,
+        "mdd": 0.22114058401476866,
+        "hit": 0.548683404776485,
+        "turnover": 12.96264543784446
+      },
+      {
+        "regime": "high vol",
+        "n": 1154,
+        "years": 4.579365079365079,
+        "srAnn": 1.4634095813120047,
+        "annRet": 0.27923073891651506,
+        "cagr": 0.2981442441497019,
+        "vol": 0.19080833041025577,
+        "mdd": 0.24476739989327703,
+        "hit": 0.5441941074523396,
+        "turnover": 12.665511265164644
+      },
+      {
+        "regime": "low vol",
+        "n": 1492,
+        "years": 5.920634920634921,
+        "srAnn": 1.786961584157949,
+        "annRet": 0.24525910226979025,
+        "cagr": 0.2658540536030406,
+        "vol": 0.13724923045022322,
+        "mdd": 0.15374723197633822,
+        "hit": 0.5475871313672922,
+        "turnover": 13.17426273458445
+      },
+      {
+        "regime": "crisis",
+        "n": 1729,
+        "years": 6.861111111111111,
+        "srAnn": 1.477174687313074,
+        "annRet": 0.2347039066793748,
+        "cagr": 0.24856174617327706,
+        "vol": 0.15888703529458154,
+        "mdd": 0.2447673998932767,
+        "hit": 0.550028918449971,
+        "turnover": 13.11740890688259
+      },
+      {
+        "regime": "recovery",
+        "n": 607,
+        "years": 2.4087301587301586,
+        "srAnn": 1.7945374894709831,
+        "annRet": 0.32181888838929923,
+        "cagr": 0.3574068779570254,
+        "vol": 0.1793324966892551,
+        "mdd": 0.286739352993148,
+        "hit": 0.5551894563426688,
+        "turnover": 12.454695222405272
+      },
+      {
+        "regime": "normal",
+        "n": 917,
+        "years": 3.638888888888889,
+        "srAnn": 1.812653564178734,
+        "annRet": 0.3079125394193529,
+        "cagr": 0.3409526927174519,
+        "vol": 0.16986838825920944,
+        "mdd": 0.18807666860008676,
+        "hit": 0.5387131952017448,
+        "turnover": 12.641221374045802
+      }
+    ],
+    "alpha": {
+      "alpha": 0.0010630662069355755,
+      "alphaAnn": 0.267892684147765,
+      "beta": -0.08057482348241718,
+      "tAlpha": 5.0235104667739074
+    },
+    "walkForward": {
+      "srAnn": 1.3468275780669845,
+      "reselections": 6
+    },
+    "waterfall": [
+      {
+        "step": "gross",
+        "value": 1.66009221207663,
+        "kind": "estimate"
+      },
+      {
+        "step": "explicit",
+        "value": 1.6438081334966517,
+        "kind": "estimate"
+      },
+      {
+        "step": "net",
+        "value": 1.6438081334966526,
+        "kind": "estimate"
+      },
+      {
+        "step": "selection",
+        "value": 1.1457169015987694,
+        "kind": "approximation"
+      },
+      {
+        "step": "haircut",
+        "value": 0.9103539461207467,
+        "kind": "evidence level"
+      },
+      {
+        "step": "robust",
+        "value": 0.892024248213497,
+        "kind": "approximation"
+      },
+      {
+        "step": "oos",
+        "value": 2.275953687565564,
+        "kind": "realised"
+      }
+    ],
+    "outOfSample": {
+      "srAnn": 2.275953687565564,
+      "cagr": 0.33599181550902485,
+      "mdd": 0.0768768867329534,
+      "rankPct": 0.23255813953488372,
+      "medianSR": 3.0118582667502984,
+      "psr0": 0.9869252569255232,
+      "years": 1,
+      "degradation": 1.3845616414637352
+    },
+    "unseen": {
+      "periods": 252,
+      "years": 1,
+      "srAnn": 2.275953687565562,
+      "psr0": 0.9869252569255232,
+      "includesLockbox": false
+    },
+    "lockbox": {
+      "sealed": true,
+      "years": 2,
+      "preview": {
+        "periods": 504,
+        "startPeriod": 2773,
+        "endPeriod": 3276,
+        "dataHash": "c826cc50a7f3281d"
+      }
+    },
+    "pboDesigns": {
+      "purge": 14,
+      "embargo": 25,
+      "designs": [
+        {
+          "design": "standard",
+          "pbo": 0.3548951048951049,
+          "splits": 3432
+        },
+        {
+          "design": "purged",
+          "pbo": 0.37033799533799533,
+          "splits": 3432
+        },
+        {
+          "design": "embargoed",
+          "pbo": 0.30361305361305363,
+          "splits": 3432
+        },
+        {
+          "design": "both",
+          "pbo": 0.3094405594405594,
+          "splits": 3432
+        }
+      ],
+      "conclusionChanges": false
+    },
+    "stepdown": {
+      "pWinner": 0.001996007984031936,
+      "significantVariants": 95
+    },
+    "methodsAgreement": {
+      "state": "all significant",
+      "methods": [
+        {
+          "method": "dsr",
+          "value": 0.9999213639513258,
+          "significant": true
+        },
+        {
+          "method": "rc",
+          "value": 0,
+          "significant": true
+        },
+        {
+          "method": "spa",
+          "value": 0,
+          "significant": true
+        },
+        {
+          "method": "stepm",
+          "value": 0.001996007984031936,
+          "significant": true
+        }
+      ]
+    },
+    "costModel": {
+      "commission": 2,
+      "fees": 0,
+      "spread": 0,
+      "slippage": 0,
+      "impact": 0,
+      "participation": 0,
+      "explicit": 2,
+      "implicit": 0,
+      "total": 2,
+      "modelled": false
+    }
+  },
+  "provenance": {
+    "Dataset name": "Simulated GARCH-t market, seed 34",
+    "Source": "Simulated by Overfit Lab (fully reproducible from the seed)",
+    "Date range": "3528 periods (no calendar dates)",
+    "Observations": "3528",
+    "Assets / columns": "Asset",
+    "Periods per year": "252",
+    "Dataset hash (SHA-256)": "caa1c1b8669b7b5344486648ee6eabf10d59e548a3c28d9b03b81bbba106ea0a",
+    "Missing values": "0",
+    "Duplicates": "0",
+    "Invalid values": "0",
+    "Loaded at": "2026-12-20T10:00:00+00:00",
+    "Software version": "Overfit Lab 4.0.0, methodology M4.0",
+    "Experiment ID": "OL-C1D43A9432"
+  },
+  "degreesOfFreedom": {
+    "items": [
+      {
+        "item": "families",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "ranges",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "combinations",
+        "status": "OBSERVED",
+        "choices": 129
+      },
+      {
+        "item": "universes",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "periods",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "lookbacks",
+        "status": "UNKNOWN",
+        "choices": 1
+      },
+      {
+        "item": "rebalance",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "costs",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "metrics",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "portfolio",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "weighting",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "validation",
+        "status": "OBSERVED",
+        "choices": 1
+      },
+      {
+        "item": "reopt",
+        "status": "UNKNOWN",
+        "choices": 1
+      },
+      {
+        "item": "oos",
+        "status": "OBSERVED",
+        "choices": 1
+      }
+    ],
+    "complexity": {
+      "low": 0,
+      "high": 27
+    },
+    "bits": {
+      "low": 0,
+      "high": 3.169925001442312
+    },
+    "assumption": "Unknown items are counted as 1 choice for the lower bound and 3 for the upper bound. Choices are treated as if crossed with one another, which overstates the search when they were not."
+  },
+  "whatWouldConvince": [
+    {
+      "need": "Open the lockbox once, after the research is final, and see a positive Sharpe",
+      "current": "sealed"
+    },
+    {
+      "need": "Freeze a research protocol before the next search",
+      "current": "no protocol"
+    },
+    {
+      "need": "Declare the 2 unknown degrees of freedom in the search budget",
+      "current": "2 of 14 unknown"
+    }
+  ],
+  "families": {
+    "overall": {
+      "family": "tsmom",
+      "label": "Mom 32d, 0.76σ",
+      "sharpe": 1.819478865882175,
+      "dsrOwn": 0.9999732023965191,
+      "dsrPooled": 0.3561229927135016,
+      "dsrPooledNull": 0.9999624238088304,
+      "bootP": 0.0033222591362126247,
+      "B": 300,
+      "block": 14
+    },
+    "pooled": {
+      "N": 561,
+      "nEff": 16.87975612212147,
+      "aggressive": 5.584532237315609,
+      "conservative": 38.43
+    },
+    "families": [
+      {
+        "family": "macross",
+        "N": 129,
+        "winner": "MA 5/40",
+        "sharpe": 1.7075427566411483,
+        "oos": 0.8476640280739495,
+        "dsrOwn": 0.9999730136009759,
+        "dsrPooled": 0.23512245518955147,
+        "pbo": 0.25396825396825395
+      },
+      {
+        "family": "tsmom",
+        "N": 144,
+        "winner": "Mom 32d, 0.76σ",
+        "sharpe": 1.8194788658821779,
+        "oos": 0.4742983608774669,
+        "dsrOwn": 0.9999732023965191,
+        "dsrPooled": 0.3561229927135016,
+        "pbo": 0.18253968253968253
+      },
+      {
+        "family": "meanrev",
+        "N": 144,
+        "winner": "BB 5d, z 2.14",
+        "sharpe": 0,
+        "oos": 0,
+        "dsrOwn": 0.0695705879752479,
+        "dsrPooled": 4.631104857620013e-10,
+        "pbo": 0.027777777777777776
+      },
+      {
+        "family": "voltiming",
+        "N": 144,
+        "winner": "Vol 67d, 0.67×",
+        "sharpe": 0.41334398641272035,
+        "oos": 0,
+        "dsrOwn": 0.23282816291522299,
+        "dsrPooled": 4.970337470607594e-24,
+        "pbo": 0.7182539682539683
+      }
+    ]
+  },
+  "portfolio": {
+    "strategies": [
+      "MA 5/40",
+      "Mom 32d, 0.76σ",
+      "BB 5d, z 2.14",
+      "Vol 67d, 0.67×",
+      "MA 35/79",
+      "MA 60/250"
+    ],
+    "equalWeight": {
+      "srIS": 1.6707279672771176,
+      "srOOS": 1.6704933516537332,
+      "divRatio": 1.4060912359950213
+    },
+    "search": {
+      "combinations": 63,
+      "nEff": 2.4441867024123503,
+      "strategyNEff": 16.87975612212147,
+      "best": {
+        "labels": [
+          "MA 5/40",
+          "Mom 32d, 0.76σ",
+          "Vol 67d, 0.67×",
+          "MA 35/79"
+        ],
+        "srIS": 1.8768456520163213,
+        "srOOS": 1.3958996681526854,
+        "psrNaive": 0.9999999974273603,
+        "dsrCombos": 0.9999989236174448,
+        "dsrAll": 0.992893301004701
+      }
+    }
+  },
+  "nullProcess": null,
+  "universes": {
+    "sims": 10000,
+    "N": 6,
+    "T": 2520,
+    "rho": 0,
+    "dist": "normal",
+    "seed": 20261219,
+    "quantiles": {
+      "p50": 0.3901329460260272,
+      "p90": 0.6647468817145611,
+      "p95": 0.7526514340955078,
+      "p99": 0.9238432919562086
+    }
+  },
+  "redTeam": {
+    "counts": {
+      "pass": 19,
+      "warn": 1,
+      "fail": 0,
+      "n/a": 0
+    },
+    "tests": [
+      {
+        "id": "perturb",
+        "status": "pass",
+        "value": "85% kept"
+      },
+      {
+        "id": "metrics",
+        "status": "pass",
+        "value": "4 of 4 agree"
+      },
+      {
+        "id": "periods",
+        "status": "pass",
+        "value": "1.68 / 1.61"
+      },
+      {
+        "id": "costs",
+        "status": "pass",
+        "value": "1.63 at 2×, 1.56 at +10 bps"
+      },
+      {
+        "id": "shuffle",
+        "status": "pass",
+        "value": "p = 0.024"
+      },
+      {
+        "id": "bootstrap",
+        "status": "pass",
+        "value": "p 0.002–0.005"
+      },
+      {
+        "id": "recent",
+        "status": "pass",
+        "value": "1.37 last quarter"
+      },
+      {
+        "id": "regimes",
+        "status": "pass",
+        "value": "positive in all"
+      },
+      {
+        "id": "search",
+        "status": "pass",
+        "value": "holds to N ≈ 654"
+      },
+      {
+        "id": "trials",
+        "status": "pass",
+        "value": "4 of 4 significant"
+      },
+      {
+        "id": "beta",
+        "status": "pass",
+        "value": "alpha t 5.02, beta -0.08"
+      },
+      {
+        "id": "reopt",
+        "status": "pass",
+        "value": "1.35 walk-forward"
+      },
+      {
+        "id": "slippage",
+        "status": "pass",
+        "value": "1.60 at +5.0 bps"
+      },
+      {
+        "id": "bestyear",
+        "status": "pass",
+        "value": "1.45 without year 1"
+      },
+      {
+        "id": "worstyear",
+        "status": "pass",
+        "value": "1.68 without year 10"
+      },
+      {
+        "id": "universe",
+        "status": "pass",
+        "value": "0.85, PSR 100%"
+      },
+      {
+        "id": "rebalance",
+        "status": "pass",
+        "value": "1.66 weekly, 1.00 monthly"
+      },
+      {
+        "id": "longer",
+        "status": "warn",
+        "value": "MA 27/40, DSR 100%"
+      },
+      {
+        "id": "purged",
+        "status": "pass",
+        "value": "PBO 30–37%"
+      },
+      {
+        "id": "weighting",
+        "status": "pass",
+        "value": "1.78 vol-targeted"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "lookahead",
+      "status": "pass",
+      "title": "No look-ahead detected"
+    },
+    {
+      "id": "selection",
+      "status": "pass",
+      "title": "Selection used in-sample data only"
+    },
+    {
+      "id": "overlap",
+      "status": "pass",
+      "title": "In-sample, out-of-sample and lockbox do not overlap"
+    },
+    {
+      "id": "oos_length",
+      "status": "pass",
+      "title": "1.0 years of out-of-sample data"
+    },
+    {
+      "id": "lockbox_length",
+      "status": "warn",
+      "title": "2.0 years of lockbox data"
+    },
+    {
+      "id": "lockbox_state",
+      "status": "pass",
+      "title": "Lockbox untouched"
+    },
+    {
+      "id": "reoptimised",
+      "status": "pass",
+      "title": "First configuration on this dataset"
+    },
+    {
+      "id": "data",
+      "status": "pass",
+      "title": "Data checks passed"
+    }
+  ],
+  "scores": {
+    "skill": 100,
+    "robustness": 87,
+    "oos": 63,
+    "integrity": 90,
+    "disclosure": 56,
+    "reproducibility": 100
+  },
+  "audit": {
+    "verdict": "CONDITIONAL",
+    "why": "Conditional on: lockbox discipline, search disclosure.",
+    "checklist": [
+      {
+        "check": "data",
+        "status": "PASS"
+      },
+      {
+        "check": "lookahead",
+        "status": "PASS"
+      },
+      {
+        "check": "leakage",
+        "status": "PASS"
+      },
+      {
+        "check": "lockbox",
+        "status": "WARN"
+      },
+      {
+        "check": "disclosure",
+        "status": "WARN"
+      },
+      {
+        "check": "oos",
+        "status": "PASS"
+      },
+      {
+        "check": "multiple",
+        "status": "PASS"
+      },
+      {
+        "check": "stability",
+        "status": "PASS"
+      },
+      {
+        "check": "repro",
+        "status": "PASS"
+      }
+    ]
+  },
+  "verdict": {
+    "key": "survives",
+    "label": "Survives",
+    "provisional": true,
+    "reason": "Every in-sample and out-of-sample condition passed. The lockbox is still sealed, so this verdict is provisional until it is opened once.",
+    "epistemic": "skill"
+  },
+  "digest": "6161c8f58ec3a90bee407c95996ed4cc95cfb65c303bb51f999ff4c5253c9043",
+  "integrity": "75db4bb68a101cc6ac6a9a9f8acffbdfac68397bebca0624ad245537ec08461a"
+}

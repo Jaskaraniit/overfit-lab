@@ -21,40 +21,51 @@
 
   const canon = v => {
     if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
-    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+    // keys whose value is undefined are skipped, exactly as JSON.stringify does, so a record hashes the same after a JSON round trip
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
     return JSON.stringify(v);
   };
 
   /** Protocol fields that matter for comparison, derived from an engine config. */
-  function protocolSpec(cfg, datasetHash, grid) {
-    const syn = cfg.source === 'synthetic';
+  function protocolSpec(cfg, datasetHash, grid, dataset) {
+    const syn = cfg.source === 'synthetic', up = cfg.source === 'variants';
     return {
       dataset: datasetHash,
       source: cfg.source,
       period: syn ? { inSampleYears: cfg.years, outOfSampleYears: cfg.oosYears, lockboxYears: cfg.lockYears }
         : { outOfSampleShare: cfg.oosFrac, lockboxShare: cfg.lockFrac },
-      family: cfg.source === 'variants' ? 'uploaded' : cfg.family,
-      parameterRanges: grid ? { x: grid.xs, y: grid.ys } : 'uploaded columns',
+      dateRange: dataset ? (dataset.start && dataset.end ? `${dataset.start} → ${dataset.end}` : `${dataset.rows} periods`) : undefined,
+      universe: up ? 'uploaded variant columns' : syn ? { simulatedAssets: cfg.assets || 1, correlation: (cfg.assets || 1) > 1 ? cfg.assetCorr : null } : (dataset && dataset.assets ? dataset.assets : 'uploaded prices'),
+      family: up ? 'uploaded' : cfg.family,
+      parameterRanges: grid ? { x: grid.xs, y: grid.ys } : (cfg.family === 'all' ? 'every family, grid ' + cfg.gridN : 'uploaded columns'),
       selectionMetric: cfg.metric,
-      costBps: cfg.source === 'variants' ? null : cfg.costBps,
-      positions: cfg.source === 'variants' ? null : (cfg.longShort === false ? 'long/flat' : 'long/short'),
-      portfolio: cfg.source === 'variants' ? null : { assets: cfg.assets || 1, weighting: cfg.weighting || 'equal' },
-      rebalance: 'every period: signal at the close, trade at the next close',
+      costBps: up ? null : cfg.costBps,
+      positions: up ? null : (cfg.longShort === false ? 'long/flat' : 'long/short'),
+      portfolio: up ? null : { assets: cfg.assets || 1, weighting: cfg.weighting || 'equal' },
+      rebalance: up ? null : (cfg.rebalance > 1 ? `every ${cfg.rebalance} periods` : 'every period: signal at the close, trade at the next close'),
+      validation: `CSCV S=${cfg.S ?? 14} (standard, purged and embargoed); stationary bootstrap B=${cfg.B ?? 500}`,
+      lockbox: syn ? `${cfg.lockYears} years, opened once` : `${Math.round((cfg.lockFrac ?? 0.15) * 100)}% of the sample, opened once`,
       evaluation: 'out-of-sample Sharpe of the in-sample winner, then one lockbox evaluation',
     };
   }
 
   /** Freeze a protocol: returns {id, hash, spec, hypotheses, frozenAt}. */
-  function freezeProtocol(spec, hypotheses, frozenAt) {
+  function protocolBody(spec, hypotheses, criteria) {
     const body = { spec, hypotheses: String(hypotheses || '').trim() };
+    if (criteria !== undefined && String(criteria).trim()) body.criteria = String(criteria).trim();
+    return body;
+  }
+  /** Freeze a protocol: returns {id, hash, spec, hypotheses, criteria, frozenAt}. criteria = the researcher's own evaluation criteria (hashed, not compared). */
+  function freezeProtocol(spec, hypotheses, frozenAt, criteria) {
+    const body = protocolBody(spec, hypotheses, criteria);
     const hash = S.sha256(canon(body));
-    return { id: 'PR-' + hash.slice(0, 10).toUpperCase(), hash, spec, hypotheses: body.hypotheses, frozenAt };
+    return { id: 'PR-' + hash.slice(0, 10).toUpperCase(), hash, spec, hypotheses: body.hypotheses, criteria: body.criteria, frozenAt };
   }
 
-  function verifyProtocol(p) { return S.sha256(canon({ spec: p.spec, hypotheses: p.hypotheses })) === p.hash; }
+  function verifyProtocol(p) { return S.sha256(canon(protocolBody(p.spec, p.hypotheses, p.criteria))) === p.hash; }
 
-  const FIELD_LABELS = { dataset: 'Dataset', source: 'Data source', period: 'Sample periods', family: 'Strategy family', parameterRanges: 'Parameter ranges',
-    selectionMetric: 'Selection metric', costBps: 'Transaction costs', positions: 'Positions', portfolio: 'Portfolio construction', rebalance: 'Rebalancing', evaluation: 'Evaluation rule' };
+  const FIELD_LABELS = { dataset: 'Dataset', source: 'Data source', period: 'Sample periods', dateRange: 'Date range', universe: 'Universe', family: 'Strategy family', parameterRanges: 'Parameter ranges',
+    selectionMetric: 'Selection metric', costBps: 'Transaction costs', positions: 'Positions', portfolio: 'Portfolio construction', rebalance: 'Rebalancing', validation: 'Validation method', lockbox: 'Lockbox period', evaluation: 'Evaluation rule' };
 
   /**
    * Compare a frozen protocol with the actual research.
@@ -63,6 +74,7 @@
    */
   function compareProtocol(protocol, actualSpec, lockbox, priorExperiments) {
     const rows = Object.keys(FIELD_LABELS).map(k => {
+      if (protocol.spec[k] === undefined) return { field: k, label: FIELD_LABELS[k], status: 'not frozen', protocol: '(not part of this protocol)', actual: actualSpec[k] };
       const same = canon(protocol.spec[k]) === canon(actualSpec[k]);
       return { field: k, label: FIELD_LABELS[k], status: same ? 'unchanged' : 'changed', protocol: protocol.spec[k], actual: actualSpec[k] };
     });
@@ -90,6 +102,11 @@
     ['universes', 'Universes', 'Asset universes or data sets tried.'],
     ['rebalance', 'Rebalance schedules', 'Rebalancing frequencies tried.'],
     ['reopt', 'Re-optimisation schedules', 'Walk-forward or re-fitting schedules tried.'],
+    ['periods', 'Time periods', 'Alternative sample start / end dates or in-sample lengths tried.'],
+    ['portfolio', 'Portfolio construction', 'Long/short, long-only or other position rules tried.'],
+    ['weighting', 'Weighting schemes', 'Equal, volatility, optimised or other weightings tried.'],
+    ['validation', 'Validation methods', 'Alternative validation set-ups (splits, folds, block lengths) looked at.'],
+    ['oos', 'Out-of-sample choices', 'Alternative out-of-sample or holdout periods looked at.'],
   ];
 
   /**

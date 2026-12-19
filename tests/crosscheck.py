@@ -168,4 +168,59 @@ for k in py2:
     print(f"{k:13s} statsmodels/pandas={py2[k]: .12f} js={js2[k]: .12f} diff={d:.1e} {'OK' if good else 'MISMATCH'}")
 same = np.array_equal(np.array(js2['trend']), trend); ok &= same
 print(f"{'regime labels':13s} trend labels identical to a pandas reimplementation: {'OK' if same else 'MISMATCH'}")
+# ------------------------------------------------------------------ v4 additions
+# Purged / embargoed CSCV and the Romano-Wolf step-down bootstrap, re-implemented
+# independently in NumPy (straightforward loops, no shared code).
+rng3 = np.random.default_rng(11)
+N3, T3, S3 = 10, 600, 10
+X3 = 0.01 * rng3.standard_normal((N3, T3)) + np.where(np.arange(N3)[:, None] < 2, 0.0008, 0.0)
+js3_src = """
+const S = require(%s);
+const cols = %s.map(r => Float64Array.from(r));
+const out = {};
+for (const [k, o] of [['standard', {}], ['purged', { purge: 7 }], ['embargoed', { embargo: 9 }], ['both', { purge: 7, embargo: 9 }]]) out[k] = S.cscvPurged(cols, %d, 'sharpe', 252, o).pbo;
+const boot = S.bootstrapMoments(cols, 250, 9, 4242);
+const sr = cols.map(c => S.sharpe(c));
+const st = S.stepdownBootstrap(boot, sr);
+console.log(JSON.stringify({ pbo: out, srStar: Array.from(boot.srStar), sr, pAdj: Array.from(st.pAdj), nSig: st.nSignificant }));
+""" % (json.dumps(os.path.join(HERE, 'stats.js')), json.dumps(X3.tolist()), S3)
+js3 = json.loads(subprocess.run(['node', '-'], input=js3_src, capture_output=True, text=True, check=True).stdout)
+
+def sharpe_np(x):
+    sd = x.std(ddof=1)
+    return x.mean() / sd if sd > 0 else 0.0
+
+def pbo_purged(X, S, purge, embargo):
+    N, T = X.shape; L = T // S; half = S // 2; logits = []
+    for ins in combinations(range(S), half):
+        ins = set(ins); idx_in, idx_out = [], []
+        for b in range(S):
+            a, e = b * L, (b + 1) * L
+            if b in ins:
+                if b > 0 and (b - 1) not in ins: a += purge + embargo
+                if b < S - 1 and (b + 1) not in ins: e -= purge
+                idx_in.extend(range(a, e))
+            else:
+                idx_out.extend(range(a, e))
+        is_sr = np.array([sharpe_np(X[j, idx_in]) for j in range(N)])
+        oos_sr = np.array([sharpe_np(X[j, idx_out]) for j in range(N)])
+        best = int(np.argmax(is_sr)); o = oos_sr[best]
+        below = np.sum(oos_sr < o); ties = np.sum(oos_sr == o)
+        w = (below + ties / 2 + 0.5) / (N + 1)
+        logits.append(np.log(w / (1 - w)))
+    return float(np.mean(np.array(logits) <= 0))
+
+for k, (pu, em) in {'standard': (0, 0), 'purged': (7, 0), 'embargoed': (0, 9), 'both': (7, 9)}.items():
+    py = pbo_purged(X3, S3, pu, em); jv = js3['pbo'][k]; good = abs(py - jv) < 1e-12; ok &= good
+    print(f"{'PBO ' + k:13s} numpy={py: .12f} js={jv: .12f} diff={abs(py - jv):.1e} {'OK' if good else 'MISMATCH'}")
+
+srs = np.array(js3['sr']); B3 = len(js3['srStar']) // N3; star = np.array(js3['srStar']).reshape(B3, N3)
+order = np.argsort(-srs, kind='stable'); cnt = np.zeros(N3)
+for b in range(B3):
+    z = star[b, order] - srs[order]
+    suf = np.maximum.accumulate(z[::-1])[::-1]
+    cnt += suf >= srs[order]
+p_ord = np.maximum.accumulate((cnt + 1) / (B3 + 1)); p_np = np.empty(N3); p_np[order] = p_ord
+d = float(np.max(np.abs(p_np - np.array(js3['pAdj'])))); good = d < 1e-12; ok &= good
+print(f"{'step-down p':13s} numpy vs js: max diff {d:.1e} over {N3} variants, {int(np.sum(p_np <= 0.05))} significant {'OK' if good else 'MISMATCH'}")
 raise SystemExit(0 if ok else 1)

@@ -147,12 +147,12 @@ test('changing unrelated UI state cannot change statistical results', () => {
   assert.equal(Rp.resultDigest(a), Rp.resultDigest(b));
   assert.equal(Rp.experimentId(E.VERSION, a.dataset.hash, a.cfg, E.METHODOLOGY), Rp.experimentId(E.VERSION, b.dataset.hash, b.cfg, E.METHODOLOGY));
 });
-test('red team: twelve documented attacks, valid statuses, deterministic', () => {
+test('red team: twenty documented attacks (v4), valid statuses, deterministic', () => {
   const a = E.redTeam(SYN, { shuffles: 8 }), b = E.redTeam(SYN, { shuffles: 8 });
-  assert.equal(a.tests.length, 12);
-  for (const t of a.tests) { assert.ok(['pass', 'warn', 'fail', 'n/a'].includes(t.status)); assert.ok(t.attack && t.detail && t.rule); }
+  assert.equal(a.tests.length, 20); // v3 had 12; v4 adds slippage, best/worst year, universe, rebalance, longer, purged, weighting
+  for (const t of a.tests) { assert.ok(['pass', 'warn', 'fail', 'n/a'].includes(t.status)); assert.ok(t.attack && t.detail && t.rule && t.method, t.id); }
   assert.deepEqual(a.tests.map(t => [t.status, t.value]), b.tests.map(t => [t.status, t.value]));
-  assert.equal(Object.values(a.counts).reduce((x, y) => x + y, 0), 12);
+  assert.equal(Object.values(a.counts).reduce((x, y) => x + y, 0), 20);
 });
 test('red team on uploaded variants marks price-dependent attacks as not applicable', () => {
   const R = E.rng(8); const lines = ['a,b,c,d'];

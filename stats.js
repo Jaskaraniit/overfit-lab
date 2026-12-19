@@ -981,6 +981,161 @@
     return { pAdj, pSingle, srAdj, haircut: srHat[winner] > 0 ? 1 - srAdj / srHat[winner] : 1, maxDist: dist, nullMeanMax: mean };
   }
 
+
+  // ------------------------------------------------- v4: purged CSCV ----
+
+  /**
+   * CSCV / PBO with purging and an embargo (López de Prado 2018, ch. 7,
+   * applied to Bailey et al.'s CSCV). The sample is cut into S contiguous
+   * blocks; every split into S/2 in-sample and S/2 out-of-sample blocks is
+   * evaluated. Only the IN-SAMPLE (selection) side is trimmed:
+   *   - purge:   the last `purge` observations of an in-sample block that is
+   *              immediately followed by an out-of-sample block, and the first
+   *              `purge` observations of one immediately preceded by it, are
+   *              removed (serially dependent or overlapping information);
+   *   - embargo: a further `embargo` observations are removed from the start
+   *              of an in-sample block that immediately follows an
+   *              out-of-sample block (information leaking forward from the test).
+   * The out-of-sample side is never trimmed, so out-of-sample scores are
+   * identical across variants of the method. With purge = embargo = 0 this is
+   * exactly cscvMetric (tested).
+   */
+  function cscvPurged(cols, S, metric, ppy, opts = {}) {
+    const purge = Math.max(0, opts.purge | 0), embargo = Math.max(0, opts.embargo | 0);
+    const N = cols.length, T = cols[0].length, L = Math.floor(T / S), half = S / 2;
+    if (N < 2) throw new Error('CSCV needs at least 2 trials.');
+    if (S % 2 !== 0 || S < 2) throw new Error('S must be an even number >= 2.');
+    if (L < 2) throw new Error('Too few observations for ' + S + ' blocks.');
+    const head = purge + embargo, tail = purge;
+    if (head + tail >= L) throw new Error(`Purge (${purge}) and embargo (${embargo}) leave nothing of a ${L}-period block.`);
+    // Per block and variant: stats of [full, trimmed head, trimmed tail, both].
+    const V = cols.map(c => Array.from({ length: S }, (_, b) => {
+      const a = b * L, e = (b + 1) * L;
+      return [blockStats(c, a, e), blockStats(c, a + head, e), blockStats(c, a, e - tail), blockStats(c, a + head, e - tail)];
+    }));
+    const lens = [L, L - head, L - tail, L - head - tail];
+    const logits = [], isBest = [], oosBest = [];
+    const oos = new Float64Array(N);
+    const total = binom(S, half); let done = 0, trimmed = 0;
+    for (let mask = 0; mask < (1 << S); mask++) {
+      let x = mask, c = 0; while (x) { x &= x - 1; c++; }
+      if (c !== half) continue;
+      const kind = new Int8Array(S); let nIn = 0;
+      for (let b = 0; b < S; b++) {
+        if (!(mask & (1 << b))) continue;
+        const prevOut = b > 0 && !(mask & (1 << (b - 1))), nextOut = b < S - 1 && !(mask & (1 << (b + 1)));
+        kind[b] = (prevOut ? 1 : 0) + (nextOut ? 2 : 0);
+        nIn += lens[kind[b]];
+      }
+      trimmed += half * L - nIn;
+      const nOut = half * L;
+      let best = 0, bestV = -Infinity;
+      for (let j = 0; j < N; j++) {
+        const inn = [], out = [];
+        for (let b = 0; b < S; b++) (mask & (1 << b) ? inn.push(V[j][b][kind[b]]) : out.push(V[j][b][0]));
+        const v = scoreBlocks(inn, nIn, metric, ppy);
+        if (v > bestV) { bestV = v; best = j; }
+        oos[j] = scoreBlocks(out, nOut, metric, ppy);
+      }
+      const o = oos[best];
+      let below = 0, ties = 0;
+      for (let j = 0; j < N; j++) { if (oos[j] < o) below++; else if (oos[j] === o) ties++; }
+      const w = (below + (ties + 1) / 2) / (N + 1);
+      logits.push(Math.log(w / (1 - w)));
+      isBest.push(bestV); oosBest.push(o);
+      done++;
+      if (opts.onProgress && (done & 255) === 0) opts.onProgress(done / total);
+    }
+    const pbo = logits.filter(l => l <= 0).length / logits.length;
+    return { pbo, logits, isBest, oosBest, splits: logits.length, S, blockLen: L, metric, purge, embargo,
+      meanTrimmed: trimmed / logits.length, trimmedShare: trimmed / logits.length / (half * L) };
+  }
+
+  /**
+   * PBO under the four CSCV designs. Default purge = max(1, round(T^(1/3)))
+   * (the stationary-bootstrap block length: the horizon over which returns are
+   * treated as dependent) and embargo = max(1, round(1% of T)), López de
+   * Prado's rule of thumb. Returns each PBO and whether the conclusion
+   * (PBO >= threshold) differs between designs.
+   */
+  function pboComparison(cols, S, metric, ppy, opts = {}) {
+    const T = cols[0].length;
+    const purge = opts.purge ?? Math.max(1, Math.round(Math.pow(T, 1 / 3)));
+    const embargo = opts.embargo ?? Math.max(1, Math.round(0.01 * T));
+    const thr = opts.threshold ?? 0.5;
+    const designs = [
+      { key: 'standard', label: 'Standard CSCV', purge: 0, embargo: 0 },
+      { key: 'purged', label: 'Purged', purge, embargo: 0 },
+      { key: 'embargoed', label: 'Embargoed', purge: 0, embargo },
+      { key: 'both', label: 'Purged + embargoed', purge, embargo },
+    ].map(d => {
+      const r = cscvPurged(cols, S, metric, ppy, d);
+      return { ...d, pbo: r.pbo, splits: r.splits, trimmedShare: r.trimmedShare, logits: r.logits, overfit: r.pbo >= thr };
+    });
+    const conclusions = new Set(designs.map(d => d.overfit));
+    const range = [Math.min(...designs.map(d => d.pbo)), Math.max(...designs.map(d => d.pbo))];
+    return { designs, purge, embargo, S, blockLen: Math.floor(T / S), threshold: thr, disagree: conclusions.size > 1, range };
+  }
+
+  // --------------------------------------- v4: step-down bootstrap ----
+
+  /**
+   * Romano–Wolf step-down max-statistic test on bootstrap Sharpe ratios
+   * (Romano & Wolf 2005, StepM), using the same centred stationary-bootstrap
+   * draws as the single-step haircut. Hypotheses are ordered by observed
+   * Sharpe; the adjusted p-value of the k-th largest uses the maximum of the
+   * centred bootstrap statistics over the k-th and all smaller hypotheses, made
+   * monotone. Controls the family-wise error rate and is uniformly more
+   * powerful than the single-step test; for the top-ranked variant the two
+   * coincide. Returns adjusted p-values (in original order) and how many
+   * variants are significant at `alpha`.
+   */
+  function stepdownBootstrap(boot, srHat, alpha = 0.05) {
+    const N = srHat.length, B = boot.B;
+    const order = Array.from({ length: N }, (_, j) => j).sort((a, b) => srHat[b] - srHat[a]);
+    // suffix maxima over the ordered set, per bootstrap draw
+    const cnt = new Float64Array(N);
+    const suf = new Float64Array(N);
+    for (let b = 0; b < B; b++) {
+      let m = -Infinity;
+      for (let r = N - 1; r >= 0; r--) {
+        const j = order[r];
+        const z = boot.srStar[b * N + j] - srHat[j];
+        if (z > m) m = z;
+        suf[r] = m;
+      }
+      for (let r = 0; r < N; r++) if (suf[r] >= srHat[order[r]]) cnt[r]++;
+    }
+    const pAdj = new Float64Array(N);
+    let run = 0;
+    for (let r = 0; r < N; r++) {
+      run = Math.max(run, (cnt[r] + 1) / (B + 1));
+      pAdj[order[r]] = run;
+    }
+    let nSig = 0; for (let j = 0; j < N; j++) if (pAdj[j] <= alpha) nSig++;
+    return { pAdj, nSignificant: nSig, alpha, order };
+  }
+
+  /**
+   * Do the multiple-testing methods agree? Each method gives a binary
+   * decision at 5% for the selected winner. "Material" disagreement: at least
+   * one says significant and at least one says not, where the methods are the
+   * deflated Sharpe (central), White's Reality Check, Hansen's SPA and the
+   * step-down bootstrap. BHY and Bonferroni (which assume independent tests)
+   * are shown but not used here.
+   */
+  function methodsAgreement(m, level = 0.05) {
+    const rows = [
+      { key: 'dsr', label: 'Deflated Sharpe (central N)', value: m.dsr, sig: m.dsr >= 1 - level, show: 'prob' },
+      { key: 'rc', label: "White's Reality Check", value: m.rcP, sig: m.rcP <= level, show: 'p' },
+      { key: 'spa', label: 'Hansen SPA (consistent)', value: m.spaP, sig: m.spaP <= level, show: 'p' },
+      { key: 'stepm', label: 'Step-down bootstrap (Romano–Wolf)', value: m.stepP, sig: m.stepP <= level, show: 'p' },
+    ];
+    const k = rows.filter(r => r.sig).length;
+    return { rows, significant: k, total: rows.length, disagree: k > 0 && k < rows.length, unanimous: k === 0 || k === rows.length,
+      state: k === rows.length ? 'all significant' : k === 0 ? 'none significant' : 'methods disagree' };
+  }
+
   /** Empirical quantile of a numeric array (linear interpolation). */
   function quantile(arr, p) {
     const a = Array.from(arr).filter(Number.isFinite).sort((x, y) => x - y);
@@ -1003,5 +1158,6 @@
     expectedMaxSRExact, dsrExact, impliedTrials, loAnnualisation, perfMetrics, METRICS, blockStats, scoreBlocks,
     cscvMetric, symEigenvaluesQL, clusterCount, effectiveTrialsV2, sha256, prng, stationarySegments,
     bootstrapMoments, realityCheckSPA, bootstrapHaircut, quantile, extent,
+    cscvPurged, pboComparison, stepdownBootstrap, methodsAgreement,
   };
 });

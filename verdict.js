@@ -47,6 +47,8 @@
       { id: 'metrics', label: 'Selection metrics whose winner stays significant', value: pct(e.metricAgreement), need: '≥ ' + pct(T.metricAgreement), pass: e.metricAgreement >= T.metricAgreement },
       { id: 'oos', label: 'Out-of-sample Sharpe of the winner', value: e.oosSR === null ? 'none' : e.oosSR.toFixed(2), need: '> 0', pass: e.oosSR !== null && e.oosSR > 0 },
       { id: 'lockbox', label: 'Lockbox Sharpe of the winner', value: lb.sealed ? 'sealed' : lb.srAnn.toFixed(2), need: '> 0, opened once', pass: lb.sealed ? null : lb.srAnn > 0 },
+      { id: 'methods', label: 'Multiple-testing methods agree', value: e.methodsDisagree === undefined ? 'n/a' : e.methodsDisagree ? 'disagree' : 'agree', need: 'no material disagreement', pass: e.methodsDisagree === undefined ? null : !e.methodsDisagree },
+      { id: 'pbo_purged', label: 'PBO conclusion survives purging and embargo', value: e.pboPurged === undefined ? 'n/a' : pct(e.pboPurged) + (e.pboDisagree ? ' (conclusion changes)' : ''), need: '< ' + pct(T.pbo) + ' under every design', pass: e.pboPurged === undefined ? null : (e.pboPurged < T.pbo && !e.pboDisagree) },
       { id: 'checks', label: 'Data and leakage checks', value: failedChecks.length ? failedChecks.length + ' failed' : 'none failed', need: 'none failed', pass: failedChecks.length === 0 },
     ];
     const r = Object.fromEntries(rules.map(x => [x.id, x.pass]));
@@ -57,7 +59,7 @@
     } else if (e.dsrCentral < T.dsrLuck && e.spaP > T.pLuck && e.bootP > T.pLuck) {
       key = 'luck';
       fired = `Deflated Sharpe below ${pct(T.dsrLuck)} and both bootstrap tests above p = ${T.pLuck}: the best of this many variants would look this good with no skill at all.`;
-    } else if (r.dsr_central && r.dsr_conservative && r.spa && r.boot && r.pbo && r.metrics && r.oos && r.lockbox !== false) {
+    } else if (r.dsr_central && r.dsr_conservative && r.spa && r.boot && r.pbo && r.metrics && r.oos && r.lockbox !== false && r.methods !== false && r.pbo_purged !== false) {
       key = 'survives';
       provisional = lb.sealed;
       fired = lb.sealed
@@ -71,14 +73,17 @@
       key = 'unproven';
       fired = `Neither the deflated Sharpe (central) nor the bootstrap tests reach significance, but the result is not clearly explained by luck either.`;
     }
-    // Epistemic status: distinguish evidence of skill, insufficient evidence and evidence against.
+    // Epistemic status: exactly three fundamental states. A fragile edge is
+    // INSUFFICIENT evidence (some evidence beyond luck, not enough to trust).
     const u = e.unseen;
     let epistemic;
-    if (key === 'survives') epistemic = { key: 'skill', label: 'Evidence of skill', text: 'The evidence survives selection, robustness and unseen-data checks.' };
-    else if (key === 'fragile') epistemic = { key: 'skill-fragile', label: 'Some evidence, not robust', text: 'Evidence beyond luck exists but depends on assumptions or tuning.' };
-    else if (key === 'luck' || (u && u.psr0 < T.against)) epistemic = { key: 'against', label: 'Evidence against the claim',
+    const disagreeNote = e.methodsDisagree ? ' The multiple-testing methods disagree, which lowers confidence.' : '';
+    if (key === 'survives') epistemic = { key: 'skill', label: 'Evidence of skill', text: 'The evidence survives selection, robustness and unseen-data checks, and the multiple-testing methods agree.' };
+    else if (key === 'luck' || (u && u.psr0 < T.against)) epistemic = { key: 'against', label: 'Evidence against',
       text: (key === 'luck' ? 'Selection alone explains the result' : 'Unseen data contradicts the result') + (u && u.psr0 < T.against ? ` and unseen data is significantly negative (PSR ${pct(u.psr0)})` : '') + '. This is evidence against the claimed skill, not proof that no edge exists.' };
-    else epistemic = { key: 'insufficient', label: 'Insufficient evidence', text: 'I don\'t know: the data cannot separate skill from luck at this sample size and search size.' };
+    else if (key === 'fragile') epistemic = { key: 'insufficient', label: 'Insufficient evidence', partial: true,
+      text: 'Some evidence beyond selection luck, but it does not survive every check, so it is not enough to trust.' + disagreeNote };
+    else epistemic = { key: 'insufficient', label: 'Insufficient evidence', partial: false, text: 'I don\'t know: the data cannot separate skill from luck at this sample size and search size.' + disagreeNote };
     return { key, label: LABELS[key], provisional, fired, rules, thresholds: T, epistemic };
   }
 

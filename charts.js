@@ -209,8 +209,12 @@
     cv._spec = spec;
     const g = setup(cv); if (!g) return;
     const { ctx, w, h } = g, T = C.theme;
-    const box = { l: 46, r: w - 10, t: 6, b: h - 34 };
-    const cw = (box.r - box.l) / spec.nx, ch = (box.b - box.t) / spec.ny;
+    const box = { l: spec.left || 46, r: w - 10, t: 6, b: h - (spec.bottom || 34) };
+    // zoom / pan window in cell units: [i0, i1) × [j0, j1)
+    const V = cv._view || { i0: 0, i1: spec.nx, j0: 0, j1: spec.ny };
+    const cw = (box.r - box.l) / (V.i1 - V.i0), ch = (box.b - box.t) / (V.j1 - V.j0);
+    ctx.save(); ctx.beginPath(); ctx.rect(box.l, box.t, box.r - box.l, box.b - box.t); ctx.clip();
+    ctx.translate(-V.i0 * cw, (V.j0) * ch);
     const vals = spec.cells.map(c => c.v).filter(Number.isFinite);
     let lo = Math.min(...vals), hi = Math.max(...vals);
     const m = Math.max(Math.abs(lo), Math.abs(hi)) || 1;
@@ -240,22 +244,51 @@
       }
       ctx.stroke();
     }
+    for (const m of spec.markCells || []) { ctx.strokeStyle = m.color || T.mute; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]); ctx.strokeRect(box.l + m.i * cw + 2.5, box.b - (m.j + 1) * ch + 2.5, cw - 5, ch - 5); ctx.setLineDash([]); }
     if (spec.winner) { ctx.strokeStyle = T.ink; ctx.lineWidth = 2.5; ctx.strokeRect(box.l + spec.winner.i * cw + 1.5, box.b - (spec.winner.j + 1) * ch + 1.5, cw - 3, ch - 3); }
     if (spec.hoverCell) { ctx.strokeStyle = C.alpha(T.ink, 0.6); ctx.lineWidth = 1; ctx.strokeRect(box.l + spec.hoverCell.i * cw + 0.5, box.b - (spec.hoverCell.j + 1) * ch + 0.5, cw - 1, ch - 1); }
+    ctx.restore();
     ctx.fillStyle = T.mute; ctx.textAlign = 'center';
-    const sx = Math.ceil(spec.nx / Math.max(2, Math.floor((box.r - box.l) / 34)));
-    spec.xs.forEach((v, i) => { if (i % sx === 0) ctx.fillText(v, box.l + (i + .5) * cw, box.b + 11); });
-    ctx.fillText(spec.xLabel, (box.l + box.r) / 2, box.b + 26);
+    const vx = V.i1 - V.i0, vy = V.j1 - V.j0;
+    const sx = Math.ceil(vx / Math.max(2, Math.floor((box.r - box.l) / 34)));
+    spec.xs.forEach((v, i) => { if (i < V.i0 || i >= V.i1 || (i - V.i0) % sx) return; ctx.fillText(String(v).slice(0, 8), box.l + (i - V.i0 + .5) * cw, box.b + 11); });
+    if (spec.xLabel) ctx.fillText(spec.xLabel, (box.l + box.r) / 2, box.b + 26);
     ctx.textAlign = 'right';
-    const sy = Math.ceil(spec.ny / Math.max(2, Math.floor((box.b - box.t) / 16)));
-    spec.ys.forEach((v, j) => { if (j % sy === 0) ctx.fillText(v, box.l - 6, box.b - (j + .5) * ch); });
+    const sy = Math.ceil(vy / Math.max(2, Math.floor((box.b - box.t) / 16)));
+    spec.ys.forEach((v, j) => { if (j < V.j0 || j >= V.j1 || (j - V.j0) % sy) return; ctx.fillText(String(v).slice(0, 10), box.l - 6, box.b - (j - V.j0 + .5) * ch); });
+    if (cv._view) { ctx.textAlign = 'right'; ctx.fillStyle = T.mute; ctx.fillText('zoomed · double-click to reset', box.r, h - 6); }
+    const cellAt = p => ({ i: V.i0 + Math.floor((p.x - box.l) / cw), j: V.j0 + Math.floor((box.b - p.y) / ch) });
     bind(cv, (p, ev) => {
-      const i = Math.floor((p.x - box.l) / cw), j = Math.floor((box.b - p.y) / ch);
+      if (cv._pan) {
+        const di = Math.round((cv._pan.x - p.x) / cw), dj = Math.round((p.y - cv._pan.y) / ch);
+        if (di || dj) { const W = cv._pan.v; const ni0 = Math.max(0, Math.min(spec.nx - (W.i1 - W.i0), W.i0 + di)), nj0 = Math.max(0, Math.min(spec.ny - (W.j1 - W.j0), W.j0 + dj));
+          cv._view = { i0: ni0, i1: ni0 + (W.i1 - W.i0), j0: nj0, j1: nj0 + (W.j1 - W.j0) }; C.heat(cv, spec); }
+        return;
+      }
+      const { i, j } = cellAt(p);
       const c = spec.cells.find(z => z.i === i && z.j === j);
       if (!c) { hideTip(); return; }
       spec.hoverCell = { i, j }; C.heat(cv, spec); spec.hoverCell = null;
       showTip(ev, spec.tip ? spec.tip(c) : `${esc(c.label || '')} ${(spec.fmt || fmt2)(c.v)}`);
-    }, () => { C.heat(cv, spec); });
+    }, () => { C.heat(cv, spec); },
+    p => { if (cv._view) cv._pan = { x: p.x, y: p.y, v: { ...cv._view } }; },
+    () => { delete cv._pan; },
+    () => { cv._view = null; C.heat(cv, spec); });
+    if (!cv._wheel) {
+      cv._wheel = true;
+      cv.addEventListener('wheel', ev => {
+        const sp = cv._spec; if (!sp || sp.nx * sp.ny < 9) return;
+        ev.preventDefault();
+        const r = cv.getBoundingClientRect(), W = cv._view || { i0: 0, i1: sp.nx, j0: 0, j1: sp.ny };
+        const fxr = (ev.clientX - r.left - (sp.left || 46)) / (r.width - (sp.left || 46) - 10), fyr = 1 - (ev.clientY - r.top - 6) / (r.height - 6 - (sp.bottom || 34));
+        const f = ev.deltaY > 0 ? 1.25 : 0.8;
+        const nw = Math.max(3, Math.min(sp.nx, Math.round((W.i1 - W.i0) * f))), nh = Math.max(3, Math.min(sp.ny, Math.round((W.j1 - W.j0) * f)));
+        const ci = W.i0 + fxr * (W.i1 - W.i0), cj = W.j0 + fyr * (W.j1 - W.j0);
+        const i0 = Math.max(0, Math.min(sp.nx - nw, Math.round(ci - fxr * nw))), j0 = Math.max(0, Math.min(sp.ny - nh, Math.round(cj - fyr * nh)));
+        cv._view = nw === sp.nx && nh === sp.ny ? null : { i0, i1: i0 + nw, j0, j1: j0 + nh };
+        C.heat(cv, sp);
+      }, { passive: false });
+    }
   };
 
   // --------------------------------------------------------------- surface
@@ -316,7 +349,9 @@
     const g = setup(cv); if (!g) return;
     const { ctx, w, h } = g, T = C.theme;
     const S = spec.steps, n = S.length;
-    const labW = Math.min(210, w * 0.42);
+    ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif';
+    const labW = Math.min(w * 0.45, Math.max(90, ...S.map(s => ctx.measureText(s.label).width)) + 18);
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
     const box = { l: labW, r: w - 54, t: 6, b: h - 20 };
     const vals = S.map(s => s.value).concat([0]);
     let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.05 || 0.1; lo -= pad; hi += pad;
@@ -398,6 +433,65 @@
       if (cv._hover !== k) { cv._hover = k; C.bars(cv, spec); }
       showTip(ev, `<div class="h">${esc(R[k].label)}</div><div><b>${(spec.fmt || fmt2)(R[k].value)}</b></div>${R[k].sub ? `<p>${esc(R[k].sub)}</p>` : ''}`);
     }, () => { cv._hover = null; C.bars(cv, spec); });
+  };
+
+
+  // ----------------------------------------------------------------- map
+  /**
+   * Research credibility map. spec: { points:[{x,y,size,outline,label,current,tip}], xLabel, yLabel,
+   *   quadrants:{tr,tl,br,bl}, split:50 }. Axes run 0–100.
+   */
+  C.map = function (cv, spec) {
+    cv._spec = spec;
+    const g = setup(cv); if (!g) return;
+    const { ctx, w, h } = g, T = C.theme;
+    const box = { l: 40, r: w - 12, t: 12, b: h - 34 };
+    const fx = v => box.l + v / 100 * (box.r - box.l), fy = v => box.b - v / 100 * (box.b - box.t);
+    const sp = spec.split ?? 50;
+    const q = spec.quadrants || {};
+    const quad = (x0, y0, x1, y1, label, col) => {
+      ctx.fillStyle = C.alpha(col, 0.07); ctx.fillRect(fx(x0), fy(y1), fx(x1) - fx(x0), fy(y0) - fy(y1));
+      ctx.fillStyle = C.alpha(col, 0.9); ctx.font = '600 11px "IBM Plex Mono", ui-monospace, monospace'; ctx.textAlign = x0 === 0 ? 'left' : 'right';
+      ctx.fillText(label.toUpperCase(), x0 === 0 ? fx(x0) + 8 : fx(x1) - 8, y1 === 100 ? fy(y1) + 12 : fy(y0) - 10);
+    };
+    quad(sp, sp, 100, 100, q.tr || 'Credible', T.good); quad(0, sp, sp, 100, q.tl || 'Fragile', T.warn);
+    quad(sp, 0, 100, sp, q.br || 'Unproven', T.cool); quad(0, 0, sp, sp, q.bl || 'Overfit', T.bad);
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
+    grid(ctx, box, [0, 25, 50, 75, 100], [0, 25, 50, 75, 100], fx, fy, v => String(v), v => String(v));
+    ctx.strokeStyle = C.alpha(T.ink, 0.45); ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(fx(sp) + .5, box.t); ctx.lineTo(fx(sp) + .5, box.b); ctx.moveTo(box.l, fy(sp) + .5); ctx.lineTo(box.r, fy(sp) + .5); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = T.mute; ctx.textAlign = 'center'; ctx.fillText(spec.xLabel || '', (box.l + box.r) / 2, box.b + 26);
+    ctx.save(); ctx.translate(11, (box.t + box.b) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(spec.yLabel || '', 0, 0); ctx.restore();
+    const pts = spec.points.slice().sort((a, b) => (a.current ? 1 : 0) - (b.current ? 1 : 0));
+    const rad = p => 5 + 13 * Math.sqrt(Math.max(0, Math.min(100, p.size ?? 30)) / 100);
+    for (const p of pts) {
+      const x = fx(p.x), y = fy(p.y), r = rad(p);
+      const oc = p.outline === 'fail' ? T.bad : p.outline === 'warn' ? T.warn : T.good;
+      ctx.globalAlpha = p.current ? 1 : 0.35;
+      ctx.fillStyle = C.alpha(p.current ? T.accent || T.hot : T.mute, p.current ? 0.35 : 0.25); ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = oc; ctx.lineWidth = p.current ? 2.5 : 1.2; ctx.stroke();
+      if (p.current) { ctx.fillStyle = T.ink; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 6.283); ctx.fill(); ctx.textAlign = x > box.r - 120 ? 'right' : 'left'; ctx.fillText(p.label || 'this experiment', x + (x > box.r - 120 ? -r - 5 : r + 5), y - 2); }
+      ctx.globalAlpha = 1;
+    }
+    bind(cv, (pp, ev) => {
+      let best = null, bd = Infinity;
+      for (const p of pts) { const d = Math.hypot(fx(p.x) - pp.x, fy(p.y) - pp.y); if (d < bd && d <= rad(p) + 4) { bd = d; best = p; } }
+      if (!best) { hideTip(); return; }
+      showTip(ev, best.tip || `<div class="h">${esc(best.label || '')}</div><div>x ${best.x}, y ${best.y}</div>`);
+    }, null);
+  };
+
+  /** Export a canvas as a PNG data URL on the theme background, with an optional caption. */
+  C.toPNG = function (cv, caption) {
+    const k = cv.clientWidth ? cv.width / cv.clientWidth : Math.min(window.devicePixelRatio || 1, 2);
+    const pad = caption ? Math.round(24 * k) : 0;
+    const out = document.createElement('canvas');
+    out.width = cv.width; out.height = cv.height + pad;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = C.theme.panel || '#fff'; ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(cv, 0, 0);
+    if (caption) { ctx.fillStyle = C.theme.mute || '#666'; ctx.font = `${Math.round(11 * k)}px "IBM Plex Mono", ui-monospace, monospace`; ctx.textBaseline = 'middle'; ctx.fillText(caption, 8 * k, cv.height + pad / 2); }
+    return out.toDataURL('image/png');
   };
 
   root.OFCharts = C;

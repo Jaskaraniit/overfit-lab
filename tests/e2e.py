@@ -1,194 +1,346 @@
-"""Browser tests for Overfit Lab v3 (headless Chrome via Playwright).
-
-Usage:  python3 -m http.server 8765 &   then   python3 tests/e2e.py [base_url]
-Covers every view, every preset, selection-metric change, price and variant uploads,
-empty and malformed data, the lockbox flow (preview, opening, re-opening, contamination),
-alternate universes with cancellation, the null replay, the red-team attack, the
-mistake simulator, protocol freezing and deviation detection, the search declaration,
-auditor mode with a reproducibility check, the command palette, replay, the parameter
-landscape views, regimes, experiment reproduction, report generation and export,
-dark/light themes, and widths from 320 px to desktop. Fails on any console error.
 """
-import sys, asyncio
+Browser tests for Overfit Lab v4 (headless Chrome via Playwright).
+
+Usage:  python3 -m http.server 8766 &   then   python3 tests/e2e.py [base_url]
+
+Covers: first run and dashboard, every section, themes (switch + persistence),
+command palette, settings / reduced motion, RUNNING / COMPLETED / FAILED /
+CANCELLED states, red team, alternate universes, null research process,
+families, portfolio, landscape views + zoom, lockbox discipline, protocol
+freeze + deviations, search declaration, auditor mode, reproducibility,
+exports + record verification (and tampering), CSV upload + validation,
+keyboard navigation, chart interaction, responsive layouts without horizontal
+overflow, and zero console errors.
+"""
+import asyncio, json, os, sys, tempfile
 from playwright.async_api import async_playwright
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/index.html'
-VIEWS = ['dashboard', 'replay', 'selection', 'chance', 'landscape', 'redteam', 'regimes', 'costs', 'metrics', 'lockbox', 'budget', 'protocol', 'audit', 'setup', 'fool', 'experiments', 'report', 'method']
-RUNS = "(+document.body.dataset.runs || 0)"
-results = {}
+BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8766/index.html'
+VIEWS = ['dashboard', 'replay', 'selection', 'pbo', 'chance', 'landscape', 'redteam', 'families', 'portfolio', 'regimes', 'costs', 'metrics',
+         'lockbox', 'dof', 'protocol', 'provenance', 'audit', 'setup', 'fool', 'experiments', 'report', 'method']
+results = []
 
-def check(name, cond, detail=''):
-    results[name] = bool(cond)
-    print(('PASS ' if cond else 'FAIL ') + name + (' — ' + str(detail)[:160] if detail else ''))
 
-async def runs(pg): return await pg.evaluate(RUNS)
-async def wait_run(pg, prev=0):
-    await pg.wait_for_function(f"{RUNS} > {prev}", timeout=120000); await pg.wait_for_timeout(200)
-async def go(pg, v, t=400):
-    await pg.evaluate(f"location.hash='#{v}'"); await pg.wait_for_timeout(t)
-async def status(pg): return await pg.text_content('#statusText')
-async def wait_status(pg, rx, timeout=180000):
-    await pg.wait_for_function(f"/{rx}/.test(document.getElementById('statusText').textContent)", timeout=timeout)
+def check(name, ok, detail=''):
+    results.append((name, bool(ok), detail))
+    print(('PASS ' if ok else 'FAIL ') + name + (f' — {detail}' if detail and not ok else ''))
+
+
+async def runs(pg):
+    return await pg.evaluate("+document.body.dataset.runs || 0")
+
+
+async def wait_runs(pg, n, timeout=180000):
+    await pg.wait_for_function(f"(+document.body.dataset.runs||0) >= {n}", timeout=timeout)
+
+
+async def go(pg, v):
+    await pg.evaluate(f"location.hash = '#{v}'")
+    await pg.wait_for_function(f"!document.getElementById('v-{v}')?.hidden", timeout=10000)
+    await pg.wait_for_timeout(250)
+
+
+async def text(pg, sel):
+    return await pg.evaluate(f"(document.querySelector({json.dumps(sel)})||{{}}).textContent||''")
+
+
+async def canvas_ink(pg, cid):
+    """Share of non-background pixels on a canvas (proves something was drawn)."""
+    return await pg.evaluate("""(id) => { const c = document.getElementById(id); if (!c || !c.width) return 0;
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0;
+      for (let i = 3; i < d.length; i += 16) if (d[i] > 0) n++; return n / (d.length / 16); }""", cid)
+
 
 async def main():
-    errors = []
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        ctx = await b.new_context(viewport={'width': 1440, 'height': 900})
-        await ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
+        ctx = await b.new_context(viewport={'width': 1440, 'height': 900}, accept_downloads=True)
         pg = await ctx.new_page()
-        pg.on('console', lambda m: m.type == 'error' and errors.append(m.text))
+        errors = []
+        pg.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         pg.on('pageerror', lambda e: errors.append(str(e)))
-        await pg.goto(BASE); await wait_run(pg)
-        check('initial analysis completes', (await status(pg)).startswith('COMPLETED'), await status(pg))
+        await pg.goto(BASE)
+        await wait_runs(pg, 1)
+        await pg.wait_for_function("document.getElementById('runner').hidden", timeout=10000)
+        check('run screen gets out of the way after completion', True)
+
+        # ------------------------------------------------------------ first run & dashboard
+        st = await pg.get_attribute('#status', 'data-s')
+        check('first experiment runs automatically and completes', st == 'COMPLETED', st)
+        check('verdict pill shows one of the three fundamental states', (await text(pg, '#vpill')) in ('EVIDENCE OF SKILL', 'INSUFFICIENT EVIDENCE', 'EVIDENCE AGAINST'), await text(pg, '#vpill'))
+        check('experiment ID shown in the header', (await text(pg, '#expid')).startswith('OL-'))
+        t = await text(pg, '#v-dashboard')
+        check('dashboard answers the three questions', all(q in t for q in ['What did I find?', 'How much did I search?', 'How much should I trust it?']))
+        check('six credibility scores', await pg.locator('#v-dashboard .meter').count() == 6)
+        check('research pipeline has ten stages', await pg.locator('#v-dashboard .pipe button').count() == 10)
+        await pg.locator('#v-dashboard .pipe button').nth(4).click()
+        await pg.wait_for_timeout(200)
+        check('pipeline stage opens its details', await pg.locator('#v-dashboard .pdet').count() == 1 and 'Fails if' in await text(pg, '#v-dashboard .pdet'))
+        check('credibility map drawn', await canvas_ink(pg, 'dCred') > 0.05)
+        check('waterfall drawn', await canvas_ink(pg, 'dWf') > 0.02)
+        check('"What would convince me?" lists computed requirements', await pg.locator('#v-dashboard .convince li').count() >= 3)
+        await pg.locator('#dWf').scroll_into_view_if_needed(); await pg.wait_for_timeout(200)
+        box = await pg.locator('#dWf').bounding_box()
+        await pg.locator('#dWf').hover(position={'x': box['width'] * 0.7, 'y': 32}); await pg.wait_for_timeout(200)
+        tip = await pg.evaluate("[document.querySelector('.cht-tip')?.style.display, document.querySelector('.cht-tip')?.textContent || '']")
+        check('waterfall hover explains the step', tip[0] == 'block' and len(tip[1]) > 20, str(tip))
+        # brush zoom + reset on the equity chart
+        await pg.locator('#dEq').scroll_into_view_if_needed()
+        eb = await pg.locator('#dEq').bounding_box()
+        await pg.mouse.move(eb['x'] + 120, eb['y'] + 100); await pg.mouse.down(); await pg.mouse.move(eb['x'] + 300, eb['y'] + 100, steps=6); await pg.mouse.up()
+        zoomed = await pg.evaluate("!!document.getElementById('dEq')._range")
+        await pg.mouse.dblclick(eb['x'] + 200, eb['y'] + 100)
+        check('line chart brush-zooms and double-click resets', zoomed and not await pg.evaluate("!!document.getElementById('dEq')._range"))
+
+        # ------------------------------------------------------------ every section renders
+        broken = []
         for v in VIEWS:
-            await go(pg, v, 900 if v == 'fool' else 300)
-            check(f'view {v} renders', await pg.evaluate(f"!document.getElementById('v-{v}').hidden && document.getElementById('v-{v}').innerText.length > 80"))
-        # pipeline stage inspection
-        await go(pg, 'dashboard'); await pg.click('#pipe button[data-k="adjust"]')
-        check('pipeline stage opens its detail', 'SELECTION ADJ.' in await pg.text_content('#stage'))
-        # presets
-        await go(pg, 'setup')
-        n = await pg.eval_on_selector_all('#presets .chip', 'e => e.length')
-        for i in range(n):
-            prev = await runs(pg); await pg.click(f'#presets .chip[data-i="{i}"]'); await wait_run(pg, prev)
-            check(f'preset {i + 1}: ' + await pg.text_content(f'#presets .chip[data-i="{i}"]'), (await status(pg)).startswith('COMPLETED'), await pg.text_content('#vpill'))
-        prev = await runs(pg); await pg.select_option('#metric', 'sortino'); await wait_run(pg, prev)
-        check('selection by Sortino', 'Sortino' in await pg.text_content('#qa'))
-        prev = await runs(pg); await pg.select_option('#metric', 'sharpe'); await wait_run(pg, prev)
-        # uploads
-        for src in ['prices', 'variants']:
-            await pg.click(f'#src button[data-v="{src}"]'); await pg.wait_for_timeout(900)
-            prev = await runs(pg); await pg.click('#sample'); await wait_run(pg, prev)
-            check(f'{src} upload analyses', (await status(pg)).startswith('COMPLETED'), await status(pg))
-        await go(pg, 'landscape'); check('variants: landscape explains absence', await pg.is_visible('#lsNone'))
-        await go(pg, 'regimes'); check('variants: regimes explain absence', await pg.is_visible('#rgNone'))
-        await go(pg, 'setup')
-        await pg.fill('#paste', ''); await pg.wait_for_timeout(1300)
-        check('empty data handled', 'add a CSV' in await status(pg), await status(pg))
-        await pg.click('#src button[data-v="prices"]'); await pg.wait_for_timeout(500)
-        await pg.fill('#paste', 'date,close\n2020-01-01,5\n2020-01-01,5\n2020-01-03,-1\n2020-01-06,4\n'); await pg.wait_for_timeout(1600)
-        dq = await pg.text_content('#dq')
-        check('duplicate and negative prices refused with reasons', 'Duplicate' in dq and 'negative' in dq, dq)
-        await pg.fill('#paste', 'nonsense ;;; "unterminated\n\n'); await pg.wait_for_timeout(1300)
-        check('garbage text does not crash', 'FAILED' in await status(pg) or 'CANCELLED' in await status(pg), await status(pg))
-        prev = await runs(pg); await pg.click('#src button[data-v="synthetic"]'); await wait_run(pg, prev)
-        prev = await runs(pg); await pg.click('#presets .chip[data-i="1"]'); await wait_run(pg, prev)
-        # protocol: freeze, then deviate
-        await go(pg, 'protocol')
-        await pg.fill('#prHyp', 'Slow trend-following has a positive Sharpe after 2 bps.')
-        await pg.click('#prFreeze'); await pg.wait_for_timeout(400)
-        check('protocol frozen with an ID and hash', 'PR-' in await pg.text_content('#prHead'))
-        check('matching research shows no deviation', 'matches the frozen protocol' in await pg.text_content('#prNote'), await pg.text_content('#prNote'))
-        await go(pg, 'setup'); prev = await runs(pg); await pg.select_option('#metric', 'calmar'); await wait_run(pg, prev)
-        await go(pg, 'protocol')
-        cmp = await pg.text_content('#prCmp')
-        check('changed selection metric is flagged against the protocol', 'Selection metric' in cmp and '✗ changed' in cmp, cmp[:200])
-        await go(pg, 'audit')
-        check('audit fails on protocol deviation', await pg.text_content('#avV') == 'FAIL', await pg.text_content('#avWhy'))
-        await go(pg, 'setup'); prev = await runs(pg); await pg.select_option('#metric', 'sharpe'); await wait_run(pg, prev)
-        # search declaration
-        await go(pg, 'budget'); await pg.fill('#d-families', '3'); await pg.fill('#d-extraVariants', '40'); await pg.click('#declSave'); await pg.wait_for_timeout(300)
-        check('declared search widens the budget', '×3' in await pg.text_content('#bud') and 'upper bound' in await pg.text_content('#budT'))
-        # auditor mode and reproducibility
-        await pg.click('.mode button[data-mode="auditor"]'); await pg.wait_for_timeout(300)
-        check('auditor mode opens the audit', await pg.evaluate("location.hash") == '#audit')
-        await pg.click('#auRepro'); await pg.wait_for_function("/Reproduced|different/.test(document.getElementById('auMsg').textContent)", timeout=60000)
-        check('reproducibility verified', 'Reproduced exactly' in await pg.text_content('#auMsg'), await pg.text_content('#auMsg'))
-        check('audit verdict shown', await pg.text_content('#avV') in ('PASS', 'CONDITIONAL', 'FAIL'), await pg.text_content('#avV'))
-        await pg.click('.mode button[data-mode="researcher"]')
-        # lockbox: preview, open, contamination by a later search, second opening
-        await go(pg, 'lockbox')
-        check('lockbox preview shows metadata only', 'Preview' in await pg.text_content('#lockres') and 'Sharpe' not in await pg.text_content('#lockres'))
-        prev = await runs(pg); await pg.click('#openLock'); await pg.click('#dlgOk'); await wait_run(pg, prev)
-        check('lockbox opens once', 'LOCKBOX SHARPE' in await pg.text_content('#lockres') and 'OPENED ONCE' in await pg.text_content('#lockstate'), await pg.text_content('#lockstate'))
-        await go(pg, 'setup'); prev = await runs(pg); await pg.select_option('#family', 'tsmom'); await wait_run(pg, prev)
-        await go(pg, 'lockbox')
-        st = await pg.text_content('#checks')
-        check('search after the lockbox was seen is flagged', 'Searched after the lockbox was seen' in st, st[:200])
-        prev = await runs(pg); await pg.click('#openLock'); await pg.click('#dlgOk'); await wait_run(pg, prev)
-        check('second opening is flagged', 'REUSED' in await pg.text_content('#lockstate') or 'after the lockbox' in await pg.text_content('#checks'), await pg.text_content('#lockstate'))
-        await go(pg, 'setup'); prev = await runs(pg); await pg.select_option('#family', 'macross'); await wait_run(pg, prev)
-        # alternate universes: cancel, then run
-        await go(pg, 'chance'); await pg.select_option('#uSims', '50000'); await pg.select_option('#uDist', 't4')
-        await pg.click('#uRun'); await pg.wait_for_timeout(700)
-        check('long job shows RUNNING and a cancel button', (await status(pg)).startswith('RUNNING') and await pg.is_visible('#cancel'), await status(pg))
-        await pg.click('#cancel'); await pg.wait_for_timeout(300)
-        check('cancellation reported', (await status(pg)).startswith('CANCELLED'), await status(pg))
-        await pg.select_option('#uSims', '10000'); await pg.select_option('#uDist', 'normal'); await pg.click('#uRun')
-        await wait_status(pg, 'COMPLETED · 10,000 universes')
-        q = await pg.text_content('#uQ')
-        check('universes report P50/P90/P95/P99 and a percentile', all(k in q for k in ['P50', 'P90', 'P95', 'P99']) and 'percentile' in await pg.text_content('#uAns'))
-        await pg.select_option('#nullM', '100'); await pg.click('#runNull'); await wait_status(pg, 'null research processes')
-        check('null research replay runs', 'percentile' in await pg.text_content('#nullAns'))
-        # red team
-        await go(pg, 'redteam'); await pg.click('#rtRun'); await wait_status(pg, 'COMPLETED · red team', 240000)
-        items = await pg.eval_on_selector_all('#rtList > div', 'e => e.length')
-        check('red team returns twelve attacks', items == 12, items)
-        # landscape views, regimes window, replay, fool
+            await go(pg, v)
+            t = await text(pg, f'#v-{v}')
+            if 'could not be drawn' in t or await pg.locator(f'#v-{v} .vhead h1').count() != 1:
+                broken.append(v)
+        check('all 22 sections render with a title and no error', not broken, str(broken))
+        await go(pg, 'selection')
+        check('reading guide on every analysis section', await pg.locator('#v-selection .guide').count() == 1 and 'What can invalidate it?' in await text(pg, '#v-selection .guide'))
+        check('multiple testing shows all methods incl. step-down', 'Step-down bootstrap' in await text(pg, '#v-selection') and 'DSR audit' in await text(pg, '#v-selection'))
+        await go(pg, 'pbo')
+        t = await text(pg, '#v-pbo')
+        check('PBO compares four designs', all(s in t for s in ['Standard CSCV', 'Purged', 'Embargoed', 'Purged + embargoed']))
+
+        # ------------------------------------------------------------ themes
+        await pg.evaluate("OL.setTheme('graphite')")
+        await pg.wait_for_timeout(200)
+        g = await pg.get_attribute('html', 'data-theme')
+        bg_g = await pg.evaluate("getComputedStyle(document.body).backgroundColor")
+        await pg.evaluate("OL.setTheme('light')")
+        bg_l = await pg.evaluate("getComputedStyle(document.body).backgroundColor")
+        check('three themes switch instantly', g == 'graphite' and bg_g != bg_l)
+        await pg.evaluate("OL.setTheme('dark')")
+        await pg.reload(); await wait_runs(pg, 1)
+        check('theme persists across reloads', await pg.get_attribute('html', 'data-theme') == 'dark')
+
+        # ------------------------------------------------------------ command palette
+        await pg.keyboard.press('Control+k')
+        open1 = not await pg.locator('#pal').is_hidden()
+        await pg.keyboard.type('theme graphite'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(200)
+        check('Ctrl+K palette runs a command (change theme)', open1 and await pg.get_attribute('html', 'data-theme') == 'graphite')
+        await pg.keyboard.press('Control+k'); await pg.keyboard.type('open pbo'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300)
+        check('palette navigates (Open PBO)', (await pg.evaluate("location.hash")) == '#pbo')
+        await pg.keyboard.press('Control+k'); await pg.keyboard.press('Escape')
+        check('Escape closes the palette', await pg.locator('#pal').is_hidden())
+        await pg.evaluate("OL.setTheme('dark')")
+
+        # ------------------------------------------------------------ settings & reduced motion
+        await pg.click('#setBtn')
+        check('settings dialog opens', await pg.evaluate("document.getElementById('settings').open"))
+        await pg.click('#motionSeg button[data-motion=reduce]')
+        check('reduced-motion option applies', await pg.get_attribute('html', 'data-motion') == 'reduce')
+        await pg.click('#motionSeg button[data-motion=""]')
+        await pg.click('#settings .df [data-close]')
+
+        # ------------------------------------------------------------ red team (RUNNING -> COMPLETED)
+        await go(pg, 'redteam')
+        n0 = await runs(pg)
+        await pg.click('#v-redteam .attack')
+        await pg.wait_for_timeout(250)
+        running = await pg.get_attribute('#status', 'data-s')
+        runner_vis = not await pg.locator('#runner').is_hidden()
+        stage_txt = await text(pg, '#runStages')
+        await wait_runs(pg, n0 + 1)
+        check('RUNNING state with live stage list while attacking', running == 'RUNNING' and runner_vis and 'red-team' in stage_txt, running)
+        check('red team completes with a PASSED/WARNINGS/FAILED tally', 'PASSED' in await text(pg, '#v-redteam .tally') and await pg.locator('#v-redteam .atk').count() == 20)
+        check('each attack shows method and rule', await pg.locator('#v-redteam .atk dl').count() == 20)
+
+        # ------------------------------------------------------------ cancellation
+        await go(pg, 'chance')
+        await pg.fill('#cM', '3000')
+        n0 = await runs(pg)
+        await pg.click('#cRun')
+        await pg.wait_for_timeout(700)
+        was_running = await pg.get_attribute('#status', 'data-s') == 'RUNNING'
+        await go(pg, 'method')
+        responsive = was_running and await pg.locator('#v-method .vhead h1').count() == 1 and await pg.get_attribute('#status', 'data-s') == 'RUNNING'
+        await pg.click('#runCancel')
+        await wait_runs(pg, n0 + 1)
+        check('CANCELLED state after cancelling a long run', await pg.get_attribute('#status', 'data-s') == 'CANCELLED' and 'CANCELLED' in await text(pg, '#runTitle'))
+        check('UI stays responsive during a run (another section rendered while RUNNING)', responsive)
+
+        # ------------------------------------------------------------ failed state
+        n0 = await runs(pg)
+        await pg.evaluate("OL.failTest()")
+        await wait_runs(pg, n0 + 1)
+        check('FAILED state is shown with the error', await pg.get_attribute('#status', 'data-s') == 'FAILED' and 'FAILED' in await text(pg, '#runTitle'))
+
+        # ------------------------------------------------------------ null process & universes
+        await go(pg, 'chance')
+        await pg.fill('#cM', '40')
+        n0 = await runs(pg); await pg.click('#cRun'); await wait_runs(pg, n0 + 1)
+        t = await text(pg, '#v-chance')
+        check('null research process: P50–P99, percentile, p-value, seed', all(s in t for s in ['P50', 'P99', 'Your percentile', 'Empirical p-value', 'Random seed']))
+        n0 = await runs(pg); await pg.click('#uRun'); await wait_runs(pg, n0 + 1)
+        t = await text(pg, '#v-chance')
+        check('10,000 alternate universes with expected maximum', '10,000' in t and 'Expected maximum' in t and await canvas_ink(pg, 'cUni') > 0.02)
+
+        # ------------------------------------------------------------ families & portfolio
+        await go(pg, 'families')
+        n0 = await runs(pg); await pg.click('#v-families [data-act=families]'); await wait_runs(pg, n0 + 1)
+        t = await text(pg, '#v-families')
+        check('family comparison with pooled (family-level) deflation', all(s in t for s in ['Moving-average crossover', 'Time-series momentum', 'Bollinger mean reversion', 'Volatility timing', 'DSR pooled']))
+        await go(pg, 'portfolio')
+        n0 = await runs(pg); await pg.click('#v-portfolio [data-act=portfolio]'); await wait_runs(pg, n0 + 1)
+        check('portfolio: correlation matrix, clusters, combination search', await canvas_ink(pg, 'poCorr') > 0.1 and 'combinations' in await text(pg, '#v-portfolio'))
+
+        # ------------------------------------------------------------ landscape
         await go(pg, 'landscape')
-        for vw in ['contour', 'surface', 'heat']: await pg.click(f'#lsView button[data-v="{vw}"]'); await pg.wait_for_timeout(150)
-        await pg.select_option('#lsMetric', 'oos'); await pg.wait_for_timeout(200)
-        check('landscape classification shown', len(await pg.text_content('#lsClass')) > 3, await pg.text_content('#lsClass'))
-        await go(pg, 'regimes'); await pg.select_option('#rollW', '252'); await pg.wait_for_timeout(300)
-        check('rolling window changes', '252 periods' in await pg.text_content('#rollCap'))
-        await go(pg, 'replay')
-        for _ in range(6): await pg.click('#rpNext'); await pg.wait_for_timeout(120)
-        check('replay reaches the final verdict', 'STEP 7 OF 7' in await pg.text_content('#rpText'))
-        await go(pg, 'fool', 600); await pg.fill('#fSeed', '5'); await pg.wait_for_timeout(1500)
-        await pg.evaluate("document.getElementById('fCost').value=20; document.getElementById('fCost').dispatchEvent(new Event('input'))"); await pg.wait_for_timeout(1500)
-        check('mistake simulator updates with costs', 'PBO' in await pg.text_content('#fk') and '20' == await pg.text_content('#fCosto'))
-        # chart hover tooltip
-        await go(pg, 'dashboard', 600)
-        await pg.locator('#wf').scroll_into_view_if_needed(); await pg.wait_for_timeout(200)
-        box = await pg.locator('#wf').bounding_box()
-        await pg.mouse.move(box['x'] + box['width'] * 0.7, box['y'] + 40); await pg.wait_for_timeout(200)
-        check('waterfall hover explains a step', await pg.evaluate("!!document.querySelector('.cht-tip') && getComputedStyle(document.querySelector('.cht-tip')).display === 'block'"))
-        await pg.mouse.move(5, 5)
-        # command palette
-        await pg.keyboard.press('Control+k'); await pg.wait_for_timeout(150)
-        check('command palette opens with Ctrl+K', await pg.is_visible('#pal'))
-        await pg.keyboard.type('methodology'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(400)
-        check('palette command navigates', await pg.evaluate("location.hash") == '#method')
-        # experiments: reproduce
-        await go(pg, 'experiments')
-        rows = await pg.eval_on_selector_all('#ledger tbody tr', 'e => e.length')
-        check('ledger records experiments', rows >= 8, rows)
-        await pg.click('#ledger [data-load="0"]')
-        await pg.wait_for_function("/reproduced|did not/.test(document.getElementById('expmsg').textContent)", timeout=60000)
-        check('experiment reproduces exactly', 'reproduced exactly' in await pg.text_content('#expmsg'), await pg.text_content('#expmsg'))
-        # report
+        modes_ok = True
+        for m in ['contour', 'surface', 'slices', 'heat']:
+            await pg.click(f'#lsV button[data-v={m}]'); await pg.wait_for_timeout(150)
+            modes_ok = modes_ok and await canvas_ink(pg, 'lsC') > 0.02
+        check('landscape heatmap / contour / 3D / slices all draw', modes_ok)
+        lb = await pg.locator('#lsC').bounding_box()
+        await pg.mouse.move(lb['x'] + lb['width'] / 2, lb['y'] + lb['height'] / 2)
+        await pg.mouse.wheel(0, -300); await pg.wait_for_timeout(150)
+        z = await pg.evaluate("!!document.getElementById('lsC')._view")
+        await pg.mouse.dblclick(lb['x'] + lb['width'] / 2, lb['y'] + lb['height'] / 2)
+        check('landscape zooms with the wheel and resets on double-click', z and not await pg.evaluate("!!document.getElementById('lsC')._view"))
+        check('Parameter Stability Score explained', 'Stability Score' in await text(pg, '#v-landscape') and 'Moran' in await text(pg, '#v-landscape'))
+
+        # ------------------------------------------------------------ protocol, declaration
+        await go(pg, 'protocol')
+        await pg.fill('#prHyp', 'Trend persists.'); await pg.fill('#prCrit', 'DSR >= 95% conservative')
+        await pg.click('#prFreeze'); await pg.wait_for_timeout(300)
+        t = await text(pg, '#v-protocol')
+        check('freeze research protocol gives an ID and a hash', 'PR-' in t and 'SHA-256' in t)
+        await go(pg, 'dof')
+        await pg.fill('#dc-families', '3'); await pg.fill('#dc-lookbacks', '2'); await pg.click('#dcSave'); await pg.wait_for_timeout(300)
+        check('search declaration turns UNKNOWN items into DECLARED', 'DECLARED' in await text(pg, '#v-dof') and 'Statistical correction only accounts for research choices that have been disclosed' in await text(pg, '#v-dof'))
+
+        # ------------------------------------------------------------ reproducibility & audit
+        await go(pg, 'audit')
+        n0 = await runs(pg); await pg.click('#auRepro'); await wait_runs(pg, n0 + 1); await pg.wait_for_timeout(300)
+        check('exact re-run reproduces the digest', 'reproduced' in await text(pg, '#auReproOut'))
+        t = await text(pg, '#v-audit')
+        check('auditor checklist has nine checks and a final verdict', all(s in t for s in ['DATA INTEGRITY', 'LOOK-AHEAD', 'SELECTION LEAKAGE', 'LOCKBOX DISCIPLINE', 'SEARCH DISCLOSURE', 'OOS EVIDENCE', 'MULTIPLE TESTING', 'PARAMETER STABILITY', 'REPRODUCIBILITY']) and 'FINAL:' in t)
+
+        # exports + record verification
         await go(pg, 'report')
-        body = await pg.text_content('#rpbody')
-        check('report has 22 sections', all(f'{i}. ' in body for i in range(1, 23)))
-        check('report separates raw / adjusted / out-of-sample', all(s in body for s in ['Raw result', 'Statistically adjusted', 'Out of sample']))
-        check('report embeds charts', await pg.eval_on_selector_all('#rpbody svg', 'e => e.length') >= 5)
-        await pg.click('[data-dl="html"]'); await pg.wait_for_timeout(500)
-        check('report export responds', len(await pg.text_content('#dlmsg')) > 0, await pg.text_content('#dlmsg'))
-        # themes
-        for theme in ['dark', 'light']:
-            await pg.evaluate(f"document.documentElement.dataset.theme='{theme}'"); await go(pg, 'dashboard', 500)
-            await pg.screenshot(path=f'/tmp/e2e3-{theme}.png')
-        await pg.evaluate("delete document.documentElement.dataset.theme")
-        # widths
-        widest = {}
+        check('report has at least 22 numbered sections', await pg.evaluate("document.querySelectorAll('#v-report .olr h2').length") >= 22)
+        async with pg.expect_download() as dl:
+            await pg.click('#v-report [data-act=export-json]')
+        d = await dl.value
+        path = os.path.join(tempfile.gettempdir(), 'ol-record.json'); await d.save_as(path)
+        rec = json.load(open(path))
+        check('JSON export downloads a v4 record with an integrity hash', rec.get('schema') == 'overfit-lab/experiment@4' and len(rec.get('integrity', '')) == 64)
+        async with pg.expect_download() as dl2:
+            await pg.click('#v-report [data-act=export-html]')
+        d2 = await dl2.value; hpath = os.path.join(tempfile.gettempdir(), 'ol-report.html'); await d2.save_as(hpath)
+        check('HTML report downloads with the embedded record', 'id="experiment"' in open(hpath).read())
+        await go(pg, 'audit')
+        await pg.set_input_files('#auFile', path); await pg.wait_for_timeout(400)
+        check('exported record verifies against its hash', 'matches its integrity hash' in await text(pg, '#v-audit'))
+        rec['verdict']['label'] = 'Survives'
+        tpath = os.path.join(tempfile.gettempdir(), 'ol-tampered.json'); json.dump(rec, open(tpath, 'w'))
+        await pg.set_input_files('#auFile', tpath); await pg.wait_for_timeout(400)
+        check('a tampered record is detected', 'does NOT match' in await text(pg, '#v-audit'))
+        await go(pg, 'dashboard')
+        async with pg.expect_download() as dl3:
+            await pg.click('#v-dashboard [data-export=dCred]')
+        check('charts export as PNG', (await dl3.value).suggested_filename.endswith('.png'))
+
+        # ------------------------------------------------------------ lockbox discipline
+        await go(pg, 'lockbox')
+        t = await text(pg, '#v-lockbox')
+        check('lockbox preview leaks no performance', 'SEALED' in t and 'Lockbox Sharpe' not in t and 'Hidden until opened' in t)
+        n0 = await runs(pg)
+        await pg.click('#v-lockbox [data-act=lockbox]'); await pg.wait_for_timeout(200)
+        check('opening the lockbox requires confirmation', await pg.evaluate("document.getElementById('confirm').open"))
+        await pg.click('#cfYes'); await wait_runs(pg, n0 + 1); await pg.wait_for_timeout(300)
+        await go(pg, 'lockbox')
+        t = await text(pg, '#v-lockbox')
+        check('lockbox opens once and logs a hashed event', 'OPENED' in t and 'Lockbox Sharpe' in t and 'Integrity log' in t)
+        # change the research after opening -> contamination
+        await pg.evaluate("OL.cfg = { ...OL.cfg, gridN: 9 }")
+        n0 = await runs(pg); await pg.evaluate("OL.runResearch()"); await wait_runs(pg, n0 + 1)
+        await go(pg, 'audit')
+        check('research after the lockbox was seen is flagged (audit FAIL)', 'Searched after the lockbox was seen' in await text(pg, '#v-lockbox') or 'FAIL' in await text(pg, '#v-audit'))
+        await go(pg, 'protocol')
+        check('protocol deviations are highlighted after changing the research', 'CHANGED' in (await text(pg, '#v-protocol')).upper())
+        await go(pg, 'replay')
+        t = await text(pg, '#v-replay')
+        check('research replay records protocol, search, red team and lockbox events', all(s in t for s in ['Dataset loaded', 'Protocol frozen', 'Variants evaluated', 'Red team executed', 'Lockbox opened']))
+        await pg.click('#rpPrev'); await pg.wait_for_timeout(100)
+        check('replay steps through events', 'step' in await text(pg, '#rpPos'))
+
+        # ------------------------------------------------------------ auditor mode
+        await pg.click('#modeSeg button[data-mode=auditor]'); await pg.wait_for_timeout(300)
+        await pg.evaluate("location.hash = '#setup'"); await pg.wait_for_timeout(400)
+        check('auditor mode hides researcher-only sections', await pg.get_attribute('body', 'data-mode') == 'auditor' and (await pg.evaluate("location.hash")) == '#audit' and await pg.locator('#rail a[data-v=setup]').is_hidden())
+        await pg.click('#modeSeg button[data-mode=researcher]')
+
+        # ------------------------------------------------------------ uploads & validation
+        await go(pg, 'setup')
+        await pg.click('#srcSeg button[data-src=prices]'); await pg.wait_for_timeout(200)
+        await pg.click('#sample'); await pg.wait_for_timeout(200)
+        n0 = await runs(pg); await pg.click('#v-setup [data-act=run]'); await wait_runs(pg, n0 + 1)
+        await go(pg, 'provenance')
+        t = await text(pg, '#v-provenance')
+        check('uploaded prices analysed; provenance shows date range and hash', '→' in t and 'SHA-256' in t and 'sample-prices' in t)
+        await go(pg, 'setup')
+        await pg.fill('#paste', 'date,a\n2020-01-02,100\n2020-01-01,-5\n2020-01-01,101')
+        n0 = await runs(pg); await pg.click('#v-setup [data-act=run]'); await wait_runs(pg, n0 + 1)
+        check('invalid data is refused with validation messages', await pg.get_attribute('#status', 'data-s') == 'FAILED' and 'Data validation' in await text(pg, '#v-setup'))
+        await pg.click('#srcSeg button[data-src=synthetic]'); await pg.wait_for_timeout(150)
+        await pg.click('.presets button:nth-child(2)')
+        await wait_runs(pg, n0 + 2)
+        check('a real-edge preset reaches a verdict', await pg.get_attribute('#status', 'data-s') == 'COMPLETED')
+
+        # ------------------------------------------------------------ determinism & UI-state independence
+        d1 = await pg.evaluate("OL.st.R.record.digest")
+        await pg.evaluate("OL.setTheme('light')"); await pg.evaluate("OL.setMode('auditor')"); await pg.evaluate("OL.setMode('researcher')")
+        n0 = await runs(pg); await pg.evaluate("OL.runResearch()"); await wait_runs(pg, n0 + 1)
+        check('same configuration reproduces the same digest regardless of theme or mode', d1 == await pg.evaluate("OL.st.R.record.digest"))
+
+        # ------------------------------------------------------------ fool yourself
+        await go(pg, 'fool')
+        await pg.wait_for_function("document.querySelector('#foolOut .meter')", timeout=30000)
+        before = await text(pg, '#foolOut')
+        await pg.locator('#f-N').fill('800'); await pg.locator('#f-N').dispatch_event('input')
+        await pg.wait_for_function(f"document.querySelector('#foolOut').textContent !== {json.dumps(before)}", timeout=30000)
+        check('fool-yourself sliders update the simulation', True)
+
+        # ------------------------------------------------------------ keyboard
+        await pg.goto(BASE + '#dashboard'); await wait_runs(pg, 1)
+        await pg.evaluate("document.activeElement && document.activeElement.blur(); document.body.tabIndex = -1; document.body.focus(); document.body.removeAttribute('tabindex')")
+        await pg.keyboard.press('Tab')
+        focused = await pg.evaluate("document.activeElement.textContent")
+        check('skip link is the first tab stop', 'Skip to content' in focused)
+        await pg.focus('#rail a[data-v=pbo]'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300)
+        check('rail links work from the keyboard', (await pg.evaluate("location.hash")) == '#pbo')
+        check('canvases have accessible labels', await pg.evaluate("[...document.querySelectorAll('canvas.ch')].every(c => c.getAttribute('role') === 'img' && c.getAttribute('aria-label'))"))
+
+        # ------------------------------------------------------------ responsive
+        overflow = {}
         for w in [320, 375, 390, 430, 768, 1024]:
-            ph = await b.new_page(viewport={'width': w, 'height': 860})
-            ph.on('console', lambda m: m.type == 'error' and errors.append(m.text))
-            ph.on('pageerror', lambda e: errors.append(str(e)))
-            await ph.goto(BASE); await wait_run(ph)
-            mx = 0
+            mp = await ctx.new_page(); await mp.set_viewport_size({'width': w, 'height': 820})
+            await mp.goto(BASE); await wait_runs(mp, 1)
             for v in VIEWS:
-                await go(ph, v, 700 if v == 'fool' else 250)
-                mx = max(mx, await ph.evaluate('document.documentElement.scrollWidth'))
-                if w in (320, 390): await ph.screenshot(path=f'/tmp/e2e3-{w}-{v}.png', full_page=False)
-            widest[w] = mx
-            await ph.close()
-        check('no horizontal scrolling at 320–1024 px', all(widest[w] <= w + 1 for w in widest), widest)
+                await mp.evaluate(f"location.hash = '#{v}'"); await mp.wait_for_timeout(220)
+                sw = await mp.evaluate("document.documentElement.scrollWidth")
+                if sw > w + 1: overflow.setdefault(w, []).append((v, sw))
+            if w in (320, 390):
+                for v in ['dashboard', 'redteam', 'landscape', 'audit']:
+                    await mp.evaluate(f"location.hash = '#{v}'"); await mp.wait_for_timeout(300)
+                    await mp.screenshot(path=f'/tmp/e2e4-{w}-{v}.png')
+            if w == 390:
+                await mp.click('#menuBtn'); await mp.wait_for_timeout(300)
+                check('mobile navigation drawer opens', await mp.evaluate("document.body.classList.contains('nav-open')"))
+            await mp.close()
+        check('no horizontal overflow at 320–1024 px in any section', not overflow, str(overflow))
+        check('no console errors', not errors, '; '.join(errors[:5]))
         await b.close()
-    check('no console errors', not errors, '; '.join(errors[:5]))
-    failed = [k for k, v in results.items() if not v]
-    print(f'\n{len(results) - len(failed)}/{len(results)} browser checks passed')
-    sys.exit(1 if failed else 0)
+
+    passed = sum(1 for r in results if r[1])
+    print(f'\n{passed}/{len(results)} browser checks passed')
+    sys.exit(0 if passed == len(results) else 1)
 
 asyncio.run(main())

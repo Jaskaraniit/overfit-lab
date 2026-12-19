@@ -28,7 +28,7 @@ test('verdict: every rule path', () => {
 
 test('verdict: rules list exposes value, threshold and outcome for each condition', () => {
   const d = V.decide({ ...good, pbo: 0.6 });
-  assert.equal(d.rules.length, 9);
+  assert.equal(d.rules.length, 11); // v4: + methods agreement, + purged PBO
   for (const r of d.rules) { assert.ok(r.label && r.need !== undefined && 'pass' in r); }
   assert.equal(d.rules.find(r => r.id === 'pbo').pass, false);
   assert.deepEqual(d.thresholds, V.THRESHOLDS);

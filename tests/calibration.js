@@ -1,6 +1,8 @@
 // Calibration of Overfit Lab's statistical framework by Monte Carlo.
-// Usage: node tests/calibration.js [seedsPerScenario=150] [B=300]
-// Writes calibration/results.json and calibration/results.md.
+// Usage: node tests/calibration.js [seedsPerScenario=150] [B=300] [scenarioIds|merge]
+//   With no ids: runs every scenario and writes calibration/results.json and results.md.
+//   With comma-separated ids: runs those scenarios only and writes calibration/parts/<ids>.json
+//   (so scenarios can run in parallel processes); `merge` combines the parts.
 const fs = require('fs');
 const path = require('path');
 const E = require('../engine.js');
@@ -45,16 +47,31 @@ const scenarios = [
   { id: 'heavy', edge: false, name: 'Heavy tails, no edge: 50 Student-t(3) variants', cfg: s => arr(9500 + s, 50, 1, 0, 't3') },
   { id: 'posskew', edge: false, name: 'Positive skew, no edge: 50 lottery-like variants', cfg: s => arr(9700 + s, 50, 1, 0, 'posskew') },
   { id: 'negskew', edge: false, name: 'Negative skew, no edge: 50 short-vol-like variants', cfg: s => arr(9000 + s, 50, 1, 0, 'negskew') },
+  { id: 'corr_mid', edge: false, name: 'Correlated variants, no edge: 10 clusters × 5 (ρ 0.5)', cfg: s => arr(9300 + s, 10, 5, 0.5), truthN: null },
+  { id: 'families', edge: false, name: 'Multiple strategy families, no edge: 4 families pooled', cfg: s => ({ ...base, seed: 10000 + s, trend: 0, family: 'all', gridN: 7 }) },
+  { id: 'costs_high', edge: true, name: 'High transaction costs: trend 35%/yr at 30 bps', cfg: s => ({ ...base, seed: 11000 + s, trend: 0.35, costBps: 30 }) },
+  { id: 'regime_edge', edge: 'decayed', name: 'Regime-dependent edge: trend 35%/yr only in the first 60% of time', cfg: s => ({ ...base, seed: 12000 + s, trend: 0.35, edgeFraction: 0.6 }) },
 ];
+const want = process.argv[4] && process.argv[4] !== 'merge' ? process.argv[4].split(',') : null;
+if (process.argv[4] === 'merge') {
+  const dirP = path.join(__dirname, '..', 'calibration', 'parts');
+  const merged = {};
+  for (const f of fs.readdirSync(dirP).filter(f => f.endsWith('.json'))) Object.assign(merged, JSON.parse(fs.readFileSync(path.join(dirP, f), 'utf8')).results);
+  const ordered = Object.fromEntries(scenarios.filter(sc => merged[sc.id]).map(sc => [sc.id, merged[sc.id]]));
+  writeAll(ordered);
+  process.exit(0);
+}
 
 const out = {};
 const t0 = Date.now();
 for (const sc of scenarios) {
-  const acc = { plateau: 0, naive: 0, dsrA: 0, dsrC: 0, dsrK: 0, dsrRaw: 0, rc: 0, spa: 0, boot: 0, pboHigh: 0, oosPos: 0, nEff: [], implied: [], verdict: { survives: 0, fragile: 0, unproven: 0, luck: 0 }, psrNormal: 0, sr: 0 };
+  if (want && !want.includes(sc.id)) continue;
+  const acc = { disagree: 0, pboPurged: 0, stepSig: 0, epi: { skill: 0, insufficient: 0, against: 0 }, plateau: 0, naive: 0, dsrA: 0, dsrC: 0, dsrK: 0, dsrRaw: 0, rc: 0, spa: 0, boot: 0, pboHigh: 0, oosPos: 0, nEff: [], implied: [], verdict: { survives: 0, fragile: 0, unproven: 0, luck: 0 }, psrNormal: 0, sr: 0 };
   for (let s = 1; s <= n; s++) {
     const r = E.analyze(sc.cfg(s));
     if (!r.ok) throw new Error(sc.id + ': ' + JSON.stringify(r.report.errors));
     acc.plateau += r.landscape && r.landscape.cls === 'stable plateau' ? 1 : 0;
+    acc.disagree += r.agreement.disagree ? 1 : 0; acc.pboPurged += r.pboCompare.designs[3].pbo >= 0.5 ? 1 : 0; acc.stepSig += r.stepdown.pWinner <= 0.05 ? 1 : 0; acc.epi[r.verdict.epistemic.key]++;
     acc.naive += r.psr0 >= 0.95; acc.dsrA += r.dsr.aggressive.dsr >= 0.95; acc.dsrC += r.dsr.central.dsr >= 0.95; acc.dsrK += r.dsr.conservative.dsr >= 0.95;
     acc.dsrRaw += r.dsr.raw.dsr >= 0.95; acc.rc += r.rc.p <= 0.05; acc.spa += r.spa.pConsistent <= 0.05; acc.boot += r.haircut.bootstrap.pAdj <= 0.05;
     acc.pboHigh += r.cscv.pbo >= 0.5; acc.oosPos += r.oos ? r.oos.srAnn > 0 : 0; acc.verdict[r.verdict.key]++;
@@ -65,21 +82,32 @@ for (const sc of scenarios) {
   const med = a => S.quantile(a, 0.5);
   out[sc.id] = {
     name: sc.name, seeds: n, truthN: sc.truthN || null, edge: sc.edge,
-    verdictError: sc.edge ? acc.verdict.luck / n : (acc.verdict.survives + acc.verdict.fragile) / n,
+    verdictError: sc.edge === true ? acc.verdict.luck / n : (acc.verdict.survives + acc.verdict.fragile) / n,
+    falseSurvives: sc.edge === true ? null : acc.verdict.survives / n, falseFragile: sc.edge === true ? null : acc.verdict.fragile / n,
+    power: sc.edge === true ? (acc.verdict.survives + acc.verdict.fragile) / n : null, inconclusive: acc.verdict.unproven / n,
+    methodsDisagree: acc.disagree / n, epistemic: Object.fromEntries(Object.entries(acc.epi).map(([k, v]) => [k, v / n])),
     plateauShare: sc.id.startsWith('corr') || ['heavy', 'posskew', 'negskew'].includes(sc.id) ? null : acc.plateau / n,
     rates: { naivePSR: acc.naive / n, naivePSRnormal: acc.psrNormal / n, dsrAggressive: acc.dsrA / n, dsrCentral: acc.dsrC / n, dsrConservative: acc.dsrK / n, dsrRawN: acc.dsrRaw / n,
-      realityCheck: acc.rc / n, spa: acc.spa / n, bootstrap: acc.boot / n, pboAtLeastHalf: acc.pboHigh / n, oosPositive: acc.oosPos / n },
+      realityCheck: acc.rc / n, spa: acc.spa / n, bootstrap: acc.boot / n, stepdown: acc.stepSig / n, pboAtLeastHalf: acc.pboHigh / n, pboPurgedAtLeastHalf: acc.pboPurged / n, oosPositive: acc.oosPos / n },
     verdicts: Object.fromEntries(Object.entries(acc.verdict).map(([k, v]) => [k, v / n])),
     nEffMedian: { aggressive: med(acc.nEff.map(x => x[0])), central: med(acc.nEff.map(x => x[1])), conservative: med(acc.nEff.map(x => x[2])), implied: med(acc.implied) },
     meanWinnerSharpe: acc.sr / n,
   };
   console.log(`${sc.id.padEnd(11)} ${((Date.now() - t0) / 1000).toFixed(0)}s`, JSON.stringify(out[sc.id].rates), JSON.stringify(out[sc.id].verdicts));
 }
-const dir = path.join(__dirname, '..', 'calibration');
-fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify({ seedsPerScenario: n, bootstrap: B, version: E.VERSION, results: out }, null, 2));
-const P = v => v === null || v === undefined ? '—' : (100 * v).toFixed(0) + '%';
-const md = ['| Scenario | Naive PSR | DSR aggr. | DSR central | DSR cons. | RC | SPA | Boot | PBO≥50% | Plateau | Survives | Fragile | Not proven | Luck | Verdict error | N_eff aggr./central/cons./implied |', '|---|' + '---|'.repeat(15)];
-for (const [id, r] of Object.entries(out)) md.push(`| ${r.name} | ${P(r.rates.naivePSR)} | ${P(r.rates.dsrAggressive)} | ${P(r.rates.dsrCentral)} | ${P(r.rates.dsrConservative)} | ${P(r.rates.realityCheck)} | ${P(r.rates.spa)} | ${P(r.rates.bootstrap)} | ${P(r.rates.pboAtLeastHalf)} | ${P(r.plateauShare)} | ${P(r.verdicts.survives)} | ${P(r.verdicts.fragile)} | ${P(r.verdicts.unproven)} | ${P(r.verdicts.luck)} | ${P(r.verdictError)} | ${[r.nEffMedian.aggressive, r.nEffMedian.central, r.nEffMedian.conservative, r.nEffMedian.implied].map(v => v.toFixed(1)).join(' / ')}${r.truthN ? ` (truth ${r.truthN})` : ''} |`);
-fs.writeFileSync(path.join(dir, 'results.md'), md.join('\n') + '\n\nVerdict error: in no-edge rows the share of Survives + Fragile verdicts (a claim of evidence that is false); in edge rows the share of Most likely luck verdicts (a real edge dismissed). Not proven is never counted as an error: it is the honest answer when power is low.\n');
-console.log('done in', ((Date.now() - t0) / 1000).toFixed(0), 's');
+if (want) {
+  const dirP = path.join(__dirname, '..', 'calibration', 'parts'); fs.mkdirSync(dirP, { recursive: true });
+  fs.writeFileSync(path.join(dirP, want.join('_') + '.json'), JSON.stringify({ seedsPerScenario: n, bootstrap: B, version: E.VERSION, results: out }, null, 2));
+  console.log('part written in', ((Date.now() - t0) / 1000).toFixed(0), 's');
+} else writeAll(out);
+
+function writeAll(res) {
+  const dir = path.join(__dirname, '..', 'calibration');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify({ seedsPerScenario: n, bootstrap: B, version: E.VERSION, methodology: E.METHODOLOGY, results: res }, null, 2));
+  const P = v => v === null || v === undefined ? '—' : (100 * v).toFixed(0) + '%';
+  const md = ['| Scenario | Naive PSR | DSR central | DSR aggr. | DSR cons. | RC | SPA | Step-down | PBO ≥ 50% | Purged PBO ≥ 50% | Methods disagree | Survives | Fragile | Not proven | Luck | False Survives | False Fragile | Power | Verdict error | N_eff aggr./central/cons. |', '|---|' + '---|'.repeat(19)];
+  for (const r of Object.values(res)) md.push(`| ${r.name} | ${P(r.rates.naivePSR)} | ${P(r.rates.dsrCentral)} | ${P(r.rates.dsrAggressive)} | ${P(r.rates.dsrConservative)} | ${P(r.rates.realityCheck)} | ${P(r.rates.spa)} | ${P(r.rates.stepdown)} | ${P(r.rates.pboAtLeastHalf)} | ${P(r.rates.pboPurgedAtLeastHalf)} | ${P(r.methodsDisagree)} | ${P(r.verdicts.survives)} | ${P(r.verdicts.fragile)} | ${P(r.verdicts.unproven)} | ${P(r.verdicts.luck)} | ${P(r.falseSurvives)} | ${P(r.falseFragile)} | ${P(r.power)} | ${P(r.verdictError)} | ${[r.nEffMedian.aggressive, r.nEffMedian.central, r.nEffMedian.conservative].map(v => v.toFixed(1)).join(' / ')}${r.truthN ? ` (truth ${r.truthN})` : ''} |`);
+  fs.writeFileSync(path.join(dir, 'results.md'), md.join('\n') + `\n\n${n} simulated research projects per scenario, ${B} bootstrap resamples, Overfit Lab ${E.VERSION} (methodology ${E.METHODOLOGY}).\nFalse Survives / False Fragile: share of no-edge (or decayed-edge) projects given that verdict, i.e. a false claim of evidence. Power: share of real-edge projects judged Survives or Fragile. Verdict error: false claims of evidence in no-edge rows, Most likely luck in real-edge rows. Not proven ("I don't know") is never counted as an error.\n`);
+  console.log('results written to calibration/');
+}

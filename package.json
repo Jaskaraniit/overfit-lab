@@ -1,16 +1,33 @@
 {
   "name": "overfit-lab",
-  "version": "3.0.0",
-  "description": "Statistical due diligence for quantitative research: deflated Sharpe under several effective-trial counts, Reality Check, SPA, bootstrap haircuts, PBO/CSCV, parameter landscapes, red-team attacks, pre-registration, lockbox discipline and audit-grade experiment records.",
+  "version": "4.0.0",
+  "description": "Overfit Lab v4 — statistical due diligence for quantitative research. Did I discover an edge, or did my research process manufacture one? Deflated Sharpe, Reality Check, SPA, step-down bootstrap, purged/embargoed PBO, parameter landscapes, a 20-attack red team, research degrees of freedom, pre-registration, a strict lockbox and an auditor mode, in the browser.",
   "license": "MIT",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "crosscheck": "python3 tests/crosscheck.py",
     "e2e": "python3 tests/e2e.py",
-    "calibrate": "node tests/calibration.js 200 300",
-    "serve": "python3 -m http.server 8765"
+    "serve": "python3 -m http.server 8766",
+    "calibrate": "node tests/calibration.js 150 300 null,weak,moderate,strong,small,massive,short_null,short_edge,corr_mid & node tests/calibration.js 150 300 long_weak,corr_high,corr_low,heavy,posskew,negskew,families,costs_high,regime_edge & wait && node tests/calibration.js 150 300 merge",
+    "examples": "node scripts/build-examples.js"
   },
   "engines": {
     "node": ">=18"
-  }
+  },
+  "author": "Jaskaran Singh",
+  "homepage": "https://jaskaraniit.github.io/overfit-lab/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Jaskaraniit/overfit-lab.git"
+  },
+  "keywords": [
+    "quantitative-finance",
+    "backtesting",
+    "overfitting",
+    "deflated-sharpe-ratio",
+    "multiple-testing",
+    "pbo",
+    "bootstrap",
+    "research-integrity"
+  ]
 }

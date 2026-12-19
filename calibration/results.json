@@ -1,332 +1,453 @@
 {
-  "seedsPerScenario": 200,
+  "seedsPerScenario": 150,
   "bootstrap": 300,
-  "version": "3.0.0",
+  "version": "4.0.0",
+  "methodology": "M4.0",
   "results": {
     "null": {
       "name": "No edge: 71 MA variants, 10 years",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": false,
-      "verdictError": 0.055,
-      "plateauShare": 0.05,
+      "verdictError": 0.04666666666666667,
+      "falseSurvives": 0.006666666666666667,
+      "falseFragile": 0.04,
+      "power": null,
+      "inconclusive": 0.44666666666666666,
+      "methodsDisagree": 0.013333333333333334,
+      "epistemic": {
+        "skill": 0.006666666666666667,
+        "insufficient": 0.48,
+        "against": 0.5133333333333333
+      },
+      "plateauShare": 0.06,
       "rates": {
-        "naivePSR": 0.4,
-        "naivePSRnormal": 0.395,
-        "dsrAggressive": 0.075,
-        "dsrCentral": 0.025,
-        "dsrConservative": 0.015,
+        "naivePSR": 0.37333333333333335,
+        "naivePSRnormal": 0.37333333333333335,
+        "dsrAggressive": 0.06666666666666667,
+        "dsrCentral": 0.03333333333333333,
+        "dsrConservative": 0.02,
         "dsrRawN": 0,
-        "realityCheck": 0.055,
-        "spa": 0.05,
-        "bootstrap": 0.05,
-        "pboAtLeastHalf": 0.535,
-        "oosPositive": 0.51
+        "realityCheck": 0.04666666666666667,
+        "spa": 0.04666666666666667,
+        "bootstrap": 0.04666666666666667,
+        "stepdown": 0.04666666666666667,
+        "pboAtLeastHalf": 0.5666666666666667,
+        "pboPurgedAtLeastHalf": 0.5533333333333333,
+        "oosPositive": 0.5466666666666666
       },
       "verdicts": {
-        "survives": 0.01,
-        "fragile": 0.045,
-        "unproven": 0.48,
-        "luck": 0.465
+        "survives": 0.006666666666666667,
+        "fragile": 0.04,
+        "unproven": 0.44666666666666666,
+        "luck": 0.5066666666666667
       },
       "nEffMedian": {
-        "aggressive": 3.0321410936004103,
-        "central": 6.75248285148306,
+        "aggressive": 3.0340764426515756,
+        "central": 6.7743323565970845,
         "conservative": 11,
-        "implied": 8.91552943892767
+        "implied": 8.860738517136197
       },
-      "meanWinnerSharpe": 0.4365403735313988
+      "meanWinnerSharpe": 0.4208653791641096
     },
     "weak": {
       "name": "Weak edge: hidden trend 15%/yr",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": true,
-      "verdictError": 0.21,
-      "plateauShare": 0.16,
+      "verdictError": 0.20666666666666667,
+      "falseSurvives": null,
+      "falseFragile": null,
+      "power": 0.22666666666666666,
+      "inconclusive": 0.5666666666666667,
+      "methodsDisagree": 0.12666666666666668,
+      "epistemic": {
+        "skill": 0.03333333333333333,
+        "insufficient": 0.72,
+        "against": 0.24666666666666667
+      },
+      "plateauShare": 0.16666666666666666,
       "rates": {
-        "naivePSR": 0.655,
-        "naivePSRnormal": 0.65,
-        "dsrAggressive": 0.255,
-        "dsrCentral": 0.095,
-        "dsrConservative": 0.055,
-        "dsrRawN": 0.01,
-        "realityCheck": 0.145,
-        "spa": 0.215,
-        "bootstrap": 0.12,
-        "pboAtLeastHalf": 0.52,
-        "oosPositive": 0.555
+        "naivePSR": 0.64,
+        "naivePSRnormal": 0.64,
+        "dsrAggressive": 0.25333333333333335,
+        "dsrCentral": 0.1,
+        "dsrConservative": 0.04666666666666667,
+        "dsrRawN": 0.006666666666666667,
+        "realityCheck": 0.14666666666666667,
+        "spa": 0.22666666666666666,
+        "bootstrap": 0.12666666666666668,
+        "stepdown": 0.12666666666666668,
+        "pboAtLeastHalf": 0.5333333333333333,
+        "pboPurgedAtLeastHalf": 0.5466666666666666,
+        "oosPositive": 0.5533333333333333
       },
       "verdicts": {
-        "survives": 0.035,
-        "fragile": 0.18,
-        "unproven": 0.575,
-        "luck": 0.21
+        "survives": 0.03333333333333333,
+        "fragile": 0.19333333333333333,
+        "unproven": 0.5666666666666667,
+        "luck": 0.20666666666666667
       },
       "nEffMedian": {
-        "aggressive": 2.902864517456111,
-        "central": 6.361217207058154,
+        "aggressive": 2.9053531703117104,
+        "central": 6.354142281611397,
         "conservative": 10,
-        "implied": 8.299808403033058
+        "implied": 8.224012970960615
       },
-      "meanWinnerSharpe": 0.6156910252546318
+      "meanWinnerSharpe": 0.6159781848129122
     },
     "moderate": {
       "name": "Moderate edge: hidden trend 25%/yr",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": true,
       "verdictError": 0.04,
-      "plateauShare": 0.445,
+      "falseSurvives": null,
+      "falseFragile": null,
+      "power": 0.6266666666666667,
+      "inconclusive": 0.3333333333333333,
+      "methodsDisagree": 0.16666666666666666,
+      "epistemic": {
+        "skill": 0.12,
+        "insufficient": 0.8266666666666667,
+        "against": 0.05333333333333334
+      },
+      "plateauShare": 0.47333333333333333,
       "rates": {
-        "naivePSR": 0.905,
-        "naivePSRnormal": 0.905,
-        "dsrAggressive": 0.67,
-        "dsrCentral": 0.485,
-        "dsrConservative": 0.385,
-        "dsrRawN": 0.115,
-        "realityCheck": 0.535,
-        "spa": 0.63,
-        "bootstrap": 0.515,
-        "pboAtLeastHalf": 0.55,
-        "oosPositive": 0.65
+        "naivePSR": 0.9066666666666666,
+        "naivePSRnormal": 0.9066666666666666,
+        "dsrAggressive": 0.6666666666666666,
+        "dsrCentral": 0.47333333333333333,
+        "dsrConservative": 0.38666666666666666,
+        "dsrRawN": 0.11333333333333333,
+        "realityCheck": 0.5333333333333333,
+        "spa": 0.62,
+        "bootstrap": 0.5133333333333333,
+        "stepdown": 0.5133333333333333,
+        "pboAtLeastHalf": 0.5466666666666666,
+        "pboPurgedAtLeastHalf": 0.54,
+        "oosPositive": 0.6733333333333333
       },
       "verdicts": {
-        "survives": 0.145,
-        "fragile": 0.49,
-        "unproven": 0.325,
+        "survives": 0.12,
+        "fragile": 0.5066666666666667,
+        "unproven": 0.3333333333333333,
         "luck": 0.04
       },
       "nEffMedian": {
-        "aggressive": 2.6689133560815304,
-        "central": 5.776324273667007,
+        "aggressive": 2.6612752276339395,
+        "central": 5.7276037274411005,
         "conservative": 9,
         "implied": 7.257154558984553
       },
-      "meanWinnerSharpe": 0.9100563342404219
+      "meanWinnerSharpe": 0.9118029667557486
     },
     "strong": {
       "name": "Strong edge: hidden trend 35%/yr",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": true,
-      "verdictError": 0.005,
-      "plateauShare": 0.68,
+      "verdictError": 0,
+      "falseSurvives": null,
+      "falseFragile": null,
+      "power": 0.9,
+      "inconclusive": 0.1,
+      "methodsDisagree": 0.08,
+      "epistemic": {
+        "skill": 0.23333333333333334,
+        "insufficient": 0.76,
+        "against": 0.006666666666666667
+      },
+      "plateauShare": 0.6866666666666666,
       "rates": {
-        "naivePSR": 0.985,
-        "naivePSRnormal": 0.985,
-        "dsrAggressive": 0.93,
-        "dsrCentral": 0.855,
-        "dsrConservative": 0.805,
-        "dsrRawN": 0.465,
-        "realityCheck": 0.865,
-        "spa": 0.9,
-        "bootstrap": 0.84,
-        "pboAtLeastHalf": 0.545,
+        "naivePSR": 0.9933333333333333,
+        "naivePSRnormal": 0.9933333333333333,
+        "dsrAggressive": 0.9266666666666666,
+        "dsrCentral": 0.84,
+        "dsrConservative": 0.78,
+        "dsrRawN": 0.43333333333333335,
+        "realityCheck": 0.8533333333333334,
+        "spa": 0.8933333333333333,
+        "bootstrap": 0.82,
+        "stepdown": 0.82,
+        "pboAtLeastHalf": 0.5733333333333334,
+        "pboPurgedAtLeastHalf": 0.5733333333333334,
         "oosPositive": 0.78
       },
       "verdicts": {
-        "survives": 0.335,
-        "fragile": 0.57,
-        "unproven": 0.09,
-        "luck": 0.005
+        "survives": 0.23333333333333334,
+        "fragile": 0.6666666666666666,
+        "unproven": 0.1,
+        "luck": 0
       },
       "nEffMedian": {
-        "aggressive": 2.490130195829436,
-        "central": 5.2529230413356265,
+        "aggressive": 2.4977663092758657,
+        "central": 5.2586822322294156,
         "conservative": 8,
-        "implied": 6.365114222948465
+        "implied": 6.348742946382599
       },
-      "meanWinnerSharpe": 1.2630128219239312
+      "meanWinnerSharpe": 1.2529123281846453
     },
     "small": {
       "name": "Small search, no edge: 6 MA variants",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": false,
-      "verdictError": 0.045,
-      "plateauShare": 0.015,
+      "verdictError": 0.04666666666666667,
+      "falseSurvives": 0,
+      "falseFragile": 0.04666666666666667,
+      "power": null,
+      "inconclusive": 0.4533333333333333,
+      "methodsDisagree": 0.04666666666666667,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.4533333333333333,
+        "against": 0.5466666666666666
+      },
+      "plateauShare": 0.02,
       "rates": {
-        "naivePSR": 0.215,
-        "naivePSRnormal": 0.215,
+        "naivePSR": 0.22,
+        "naivePSRnormal": 0.22,
         "dsrAggressive": 0.04,
-        "dsrCentral": 0.005,
-        "dsrConservative": 0.005,
+        "dsrCentral": 0,
+        "dsrConservative": 0,
         "dsrRawN": 0,
-        "realityCheck": 0.045,
-        "spa": 0.045,
-        "bootstrap": 0.045,
-        "pboAtLeastHalf": 0.51,
-        "oosPositive": 0.515
+        "realityCheck": 0.04666666666666667,
+        "spa": 0.04666666666666667,
+        "bootstrap": 0.04666666666666667,
+        "stepdown": 0.04666666666666667,
+        "pboAtLeastHalf": 0.5,
+        "pboPurgedAtLeastHalf": 0.56,
+        "oosPositive": 0.5066666666666667
       },
       "verdicts": {
-        "survives": 0.005,
-        "fragile": 0.04,
-        "unproven": 0.435,
-        "luck": 0.52
+        "survives": 0,
+        "fragile": 0.04666666666666667,
+        "unproven": 0.4533333333333333,
+        "luck": 0.5
       },
       "nEffMedian": {
-        "aggressive": 3.018359808013482,
-        "central": 4.833548974544955,
+        "aggressive": 3.023368893100633,
+        "central": 4.8378485692632545,
         "conservative": 6,
         "implied": 4.8737605683341325
       },
-      "meanWinnerSharpe": 0.3525570505282667
+      "meanWinnerSharpe": 0.3555381513166842
     },
     "massive": {
       "name": "Large search, no edge: 324 momentum variants",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": false,
-      "verdictError": 0.035,
-      "plateauShare": 0.07,
+      "verdictError": 0.02,
+      "falseSurvives": 0,
+      "falseFragile": 0.02,
+      "power": null,
+      "inconclusive": 0.4266666666666667,
+      "methodsDisagree": 0.013333333333333334,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.42,
+        "against": 0.58
+      },
+      "plateauShare": 0.07333333333333333,
       "rates": {
-        "naivePSR": 0.45,
-        "naivePSRnormal": 0.445,
-        "dsrAggressive": 0.11,
-        "dsrCentral": 0.015,
-        "dsrConservative": 0.005,
+        "naivePSR": 0.44666666666666666,
+        "naivePSRnormal": 0.44,
+        "dsrAggressive": 0.08666666666666667,
+        "dsrCentral": 0.013333333333333334,
+        "dsrConservative": 0.006666666666666667,
         "dsrRawN": 0,
-        "realityCheck": 0.03,
-        "spa": 0.025,
-        "bootstrap": 0.03,
-        "pboAtLeastHalf": 0.51,
+        "realityCheck": 0.013333333333333334,
+        "spa": 0.013333333333333334,
+        "bootstrap": 0.02,
+        "stepdown": 0.02,
+        "pboAtLeastHalf": 0.5333333333333333,
+        "pboPurgedAtLeastHalf": 0.5533333333333333,
         "oosPositive": 0.36
       },
       "verdicts": {
         "survives": 0,
-        "fragile": 0.035,
-        "unproven": 0.42,
-        "luck": 0.545
+        "fragile": 0.02,
+        "unproven": 0.4266666666666667,
+        "luck": 0.5533333333333333
       },
       "nEffMedian": {
-        "aggressive": 3.7905607026680013,
-        "central": 11.60993443422225,
+        "aggressive": 3.7920723747333587,
+        "central": 11.626861258434552,
         "conservative": 27,
-        "implied": 17.254149838957403
+        "implied": 17.33729323424658
       },
-      "meanWinnerSharpe": 0.49544965003268926
+      "meanWinnerSharpe": 0.48492424738892037
     },
     "short_null": {
       "name": "Short history (3 yrs), no edge",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": false,
       "verdictError": 0.08,
-      "plateauShare": 0.05,
+      "falseSurvives": 0,
+      "falseFragile": 0.08,
+      "power": null,
+      "inconclusive": 0.4066666666666667,
+      "methodsDisagree": 0.06,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.4666666666666667,
+        "against": 0.5333333333333333
+      },
+      "plateauShare": 0.06,
       "rates": {
-        "naivePSR": 0.355,
-        "naivePSRnormal": 0.345,
-        "dsrAggressive": 0.095,
-        "dsrCentral": 0.02,
-        "dsrConservative": 0.01,
+        "naivePSR": 0.34,
+        "naivePSRnormal": 0.3333333333333333,
+        "dsrAggressive": 0.09333333333333334,
+        "dsrCentral": 0.02666666666666667,
+        "dsrConservative": 0.013333333333333334,
         "dsrRawN": 0,
-        "realityCheck": 0.035,
+        "realityCheck": 0.04,
         "spa": 0.08,
-        "bootstrap": 0.03,
-        "pboAtLeastHalf": 0.48,
-        "oosPositive": 0.515
+        "bootstrap": 0.03333333333333333,
+        "stepdown": 0.03333333333333333,
+        "pboAtLeastHalf": 0.4866666666666667,
+        "pboPurgedAtLeastHalf": 0.5,
+        "oosPositive": 0.5266666666666666
       },
       "verdicts": {
         "survives": 0,
         "fragile": 0.08,
-        "unproven": 0.41,
-        "luck": 0.51
+        "unproven": 0.4066666666666667,
+        "luck": 0.5133333333333333
       },
       "nEffMedian": {
-        "aggressive": 3.0199776691830866,
-        "central": 6.5035673865779025,
+        "aggressive": 3.003976650733787,
+        "central": 6.466893032929824,
         "conservative": 10,
-        "implied": 9.170855011414009
+        "implied": 9.081515651588532
       },
-      "meanWinnerSharpe": 0.7854938786275647
+      "meanWinnerSharpe": 0.7672008024780209
     },
     "short_edge": {
       "name": "Short history (3 yrs), trend 35%/yr",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": true,
-      "verdictError": 0.045,
-      "plateauShare": 0.365,
+      "verdictError": 0.04,
+      "falseSurvives": null,
+      "falseFragile": null,
+      "power": 0.5933333333333334,
+      "inconclusive": 0.36666666666666664,
+      "methodsDisagree": 0.21333333333333335,
+      "epistemic": {
+        "skill": 0.14,
+        "insufficient": 0.78,
+        "against": 0.08
+      },
+      "plateauShare": 0.38,
       "rates": {
-        "naivePSR": 0.89,
-        "naivePSRnormal": 0.89,
-        "dsrAggressive": 0.64,
-        "dsrCentral": 0.45,
-        "dsrConservative": 0.375,
-        "dsrRawN": 0.11,
-        "realityCheck": 0.455,
-        "spa": 0.585,
+        "naivePSR": 0.8933333333333333,
+        "naivePSRnormal": 0.8933333333333333,
+        "dsrAggressive": 0.6466666666666666,
+        "dsrCentral": 0.46,
+        "dsrConservative": 0.38,
+        "dsrRawN": 0.1,
+        "realityCheck": 0.46,
+        "spa": 0.5933333333333334,
         "bootstrap": 0.42,
-        "pboAtLeastHalf": 0.535,
-        "oosPositive": 0.775
+        "stepdown": 0.42,
+        "pboAtLeastHalf": 0.5333333333333333,
+        "pboPurgedAtLeastHalf": 0.5866666666666667,
+        "oosPositive": 0.7866666666666666
       },
       "verdicts": {
-        "survives": 0.145,
-        "fragile": 0.445,
-        "unproven": 0.365,
-        "luck": 0.045
+        "survives": 0.14,
+        "fragile": 0.4533333333333333,
+        "unproven": 0.36666666666666664,
+        "luck": 0.04
       },
       "nEffMedian": {
-        "aggressive": 2.4982068690641,
-        "central": 5.07452951030993,
+        "aggressive": 2.4784004364323047,
+        "central": 5.002737491384165,
         "conservative": 7,
-        "implied": 6.4392139219108255
+        "implied": 6.50128858229671
       },
-      "meanWinnerSharpe": 1.6095529867874552
+      "meanWinnerSharpe": 1.607038738394498
     },
     "long_weak": {
       "name": "Long history (25 yrs), trend 15%/yr",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": true,
-      "verdictError": 0.13,
-      "plateauShare": 0.195,
+      "verdictError": 0.12,
+      "falseSurvives": null,
+      "falseFragile": null,
+      "power": 0.30666666666666664,
+      "inconclusive": 0.5733333333333334,
+      "methodsDisagree": 0.14666666666666667,
+      "epistemic": {
+        "skill": 0.05333333333333334,
+        "insufficient": 0.8,
+        "against": 0.14666666666666667
+      },
+      "plateauShare": 0.19333333333333333,
       "rates": {
-        "naivePSR": 0.745,
-        "naivePSRnormal": 0.745,
-        "dsrAggressive": 0.4,
-        "dsrCentral": 0.19,
-        "dsrConservative": 0.09,
-        "dsrRawN": 0.005,
-        "realityCheck": 0.275,
-        "spa": 0.32,
-        "bootstrap": 0.245,
-        "pboAtLeastHalf": 0.555,
-        "oosPositive": 0.595
+        "naivePSR": 0.76,
+        "naivePSRnormal": 0.76,
+        "dsrAggressive": 0.3933333333333333,
+        "dsrCentral": 0.18,
+        "dsrConservative": 0.1,
+        "dsrRawN": 0.006666666666666667,
+        "realityCheck": 0.2733333333333333,
+        "spa": 0.30666666666666664,
+        "bootstrap": 0.24,
+        "stepdown": 0.24,
+        "pboAtLeastHalf": 0.54,
+        "pboPurgedAtLeastHalf": 0.54,
+        "oosPositive": 0.6266666666666667
       },
       "verdicts": {
-        "survives": 0.05,
-        "fragile": 0.27,
-        "unproven": 0.55,
-        "luck": 0.13
+        "survives": 0.05333333333333334,
+        "fragile": 0.25333333333333335,
+        "unproven": 0.5733333333333334,
+        "luck": 0.12
       },
       "nEffMedian": {
-        "aggressive": 2.907487439955183,
-        "central": 6.540584351215383,
+        "aggressive": 2.9094152821631383,
+        "central": 6.545197703768773,
         "conservative": 11,
-        "implied": 8.199455333173942
+        "implied": 8.085034065821358
       },
-      "meanWinnerSharpe": 0.4440153160115303
+      "meanWinnerSharpe": 0.4458477495665038
     },
     "corr_high": {
       "name": "High correlation, no edge: 10 clusters × 10 (ρ 0.95)",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": 10,
       "edge": false,
       "verdictError": 0,
+      "falseSurvives": 0,
+      "falseFragile": 0,
+      "power": null,
+      "inconclusive": 1,
+      "methodsDisagree": 0.1,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.9533333333333334,
+        "against": 0.04666666666666667
+      },
       "plateauShare": null,
       "rates": {
-        "naivePSR": 0.685,
-        "naivePSRnormal": 0.685,
-        "dsrAggressive": 0.01,
+        "naivePSR": 0.7,
+        "naivePSRnormal": 0.7,
+        "dsrAggressive": 0.006666666666666667,
         "dsrCentral": 0,
         "dsrConservative": 0,
         "dsrRawN": 0,
-        "realityCheck": 0.065,
-        "spa": 0.085,
-        "bootstrap": 0.06,
-        "pboAtLeastHalf": 0.495,
+        "realityCheck": 0.08,
+        "spa": 0.08666666666666667,
+        "bootstrap": 0.07333333333333333,
+        "stepdown": 0.07333333333333333,
+        "pboAtLeastHalf": 0.5133333333333333,
+        "pboPurgedAtLeastHalf": 0.52,
         "oosPositive": 0.5
       },
       "verdicts": {
@@ -336,32 +457,44 @@
         "luck": 0
       },
       "nEffMedian": {
-        "aggressive": 10.919944244603904,
-        "central": 13.223261504084604,
-        "conservative": 13.223261504084604,
+        "aggressive": 10.920672308986244,
+        "central": 13.224766320651883,
+        "conservative": 13.224766320651883,
         "implied": 19.861809960138512
       },
-      "meanWinnerSharpe": 0.6088655269166189
+      "meanWinnerSharpe": 0.6078796354932484
     },
     "corr_low": {
       "name": "Low correlation, no edge: 50 independent variants",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": 50,
       "edge": false,
       "verdictError": 0,
+      "falseSurvives": 0,
+      "falseFragile": 0,
+      "power": null,
+      "inconclusive": 1,
+      "methodsDisagree": 0.04666666666666667,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.96,
+        "against": 0.04
+      },
       "plateauShare": null,
       "rates": {
-        "naivePSR": 0.92,
-        "naivePSRnormal": 0.92,
+        "naivePSR": 0.9266666666666666,
+        "naivePSRnormal": 0.9266666666666666,
         "dsrAggressive": 0,
         "dsrCentral": 0,
         "dsrConservative": 0,
         "dsrRawN": 0,
-        "realityCheck": 0.035,
-        "spa": 0.055,
-        "bootstrap": 0.03,
-        "pboAtLeastHalf": 0.51,
-        "oosPositive": 0.545
+        "realityCheck": 0.02666666666666667,
+        "spa": 0.04666666666666667,
+        "bootstrap": 0.02666666666666667,
+        "stepdown": 0.02666666666666667,
+        "pboAtLeastHalf": 0.5466666666666666,
+        "pboPurgedAtLeastHalf": 0.5,
+        "oosPositive": 0.5266666666666666
       },
       "verdicts": {
         "survives": 0,
@@ -370,32 +503,44 @@
         "luck": 0
       },
       "nEffMedian": {
-        "aggressive": 49.04699191888065,
+        "aggressive": 49.04790952955679,
         "central": 49.516555011255505,
         "conservative": 50,
-        "implied": 49.961591088537574
+        "implied": 50
       },
-      "meanWinnerSharpe": 0.6989000238730935
+      "meanWinnerSharpe": 0.6938942147105864
     },
     "heavy": {
       "name": "Heavy tails, no edge: 50 Student-t(3) variants",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": false,
       "verdictError": 0,
+      "falseSurvives": 0,
+      "falseFragile": 0,
+      "power": null,
+      "inconclusive": 1,
+      "methodsDisagree": 0.05333333333333334,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.9333333333333333,
+        "against": 0.06666666666666667
+      },
       "plateauShare": null,
       "rates": {
-        "naivePSR": 0.965,
-        "naivePSRnormal": 0.935,
+        "naivePSR": 0.9666666666666667,
+        "naivePSRnormal": 0.94,
         "dsrAggressive": 0,
         "dsrCentral": 0,
         "dsrConservative": 0,
         "dsrRawN": 0,
-        "realityCheck": 0.025,
-        "spa": 0.05,
-        "bootstrap": 0.035,
-        "pboAtLeastHalf": 0.495,
-        "oosPositive": 0.52
+        "realityCheck": 0.02,
+        "spa": 0.05333333333333334,
+        "bootstrap": 0.04,
+        "stepdown": 0.04,
+        "pboAtLeastHalf": 0.5,
+        "pboPurgedAtLeastHalf": 0.5266666666666666,
+        "oosPositive": 0.5533333333333333
       },
       "verdicts": {
         "survives": 0,
@@ -404,32 +549,44 @@
         "luck": 0
       },
       "nEffMedian": {
-        "aggressive": 49.05291035609478,
-        "central": 49.51924111802075,
+        "aggressive": 49.049933354961595,
+        "central": 49.517680547741904,
         "conservative": 50,
         "implied": 50
       },
-      "meanWinnerSharpe": 0.6994932263052454
+      "meanWinnerSharpe": 0.6972648389887464
     },
     "posskew": {
       "name": "Positive skew, no edge: 50 lottery-like variants",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": false,
       "verdictError": 0,
+      "falseSurvives": 0,
+      "falseFragile": 0,
+      "power": null,
+      "inconclusive": 1,
+      "methodsDisagree": 0.07333333333333333,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.9466666666666667,
+        "against": 0.05333333333333334
+      },
       "plateauShare": null,
       "rates": {
-        "naivePSR": 0.955,
-        "naivePSRnormal": 0.89,
+        "naivePSR": 0.9466666666666667,
+        "naivePSRnormal": 0.8933333333333333,
         "dsrAggressive": 0,
         "dsrCentral": 0,
         "dsrConservative": 0,
         "dsrRawN": 0,
-        "realityCheck": 0.075,
-        "spa": 0.03,
-        "bootstrap": 0.07,
-        "pboAtLeastHalf": 0.49,
-        "oosPositive": 0.545
+        "realityCheck": 0.07333333333333333,
+        "spa": 0.03333333333333333,
+        "bootstrap": 0.05333333333333334,
+        "stepdown": 0.05333333333333334,
+        "pboAtLeastHalf": 0.4866666666666667,
+        "pboPurgedAtLeastHalf": 0.52,
+        "oosPositive": 0.5466666666666666
       },
       "verdicts": {
         "survives": 0,
@@ -438,32 +595,44 @@
         "luck": 0
       },
       "nEffMedian": {
-        "aggressive": 49.04479725503823,
-        "central": 49.51496977397248,
+        "aggressive": 49.04552312358887,
+        "central": 49.51547844953997,
         "conservative": 50,
-        "implied": 34.369111261743015
+        "implied": 34.295339444349
       },
-      "meanWinnerSharpe": 0.6817453224569706
+      "meanWinnerSharpe": 0.6816738709837344
     },
     "negskew": {
       "name": "Negative skew, no edge: 50 short-vol-like variants",
-      "seeds": 200,
+      "seeds": 150,
       "truthN": null,
       "edge": false,
       "verdictError": 0,
+      "falseSurvives": 0,
+      "falseFragile": 0,
+      "power": null,
+      "inconclusive": 1,
+      "methodsDisagree": 0.17333333333333334,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.94,
+        "against": 0.06
+      },
       "plateauShare": null,
       "rates": {
-        "naivePSR": 0.94,
-        "naivePSRnormal": 0.965,
-        "dsrAggressive": 0.005,
-        "dsrCentral": 0.005,
-        "dsrConservative": 0.005,
-        "dsrRawN": 0.005,
-        "realityCheck": 0.035,
-        "spa": 0.18,
-        "bootstrap": 0.025,
-        "pboAtLeastHalf": 0.53,
-        "oosPositive": 0.535
+        "naivePSR": 0.9266666666666666,
+        "naivePSRnormal": 0.96,
+        "dsrAggressive": 0,
+        "dsrCentral": 0,
+        "dsrConservative": 0,
+        "dsrRawN": 0,
+        "realityCheck": 0.02666666666666667,
+        "spa": 0.17333333333333334,
+        "bootstrap": 0.02,
+        "stepdown": 0.02,
+        "pboAtLeastHalf": 0.5333333333333333,
+        "pboPurgedAtLeastHalf": 0.49333333333333335,
+        "oosPositive": 0.49333333333333335
       },
       "verdicts": {
         "survives": 0,
@@ -472,12 +641,196 @@
         "luck": 0
       },
       "nEffMedian": {
-        "aggressive": 49.0507155478935,
-        "central": 49.518450088752786,
+        "aggressive": 49.05027400254693,
+        "central": 49.51800963071568,
         "conservative": 50,
         "implied": 50
       },
-      "meanWinnerSharpe": 0.7731618145040382
+      "meanWinnerSharpe": 0.7654093847754302
+    },
+    "corr_mid": {
+      "name": "Correlated variants, no edge: 10 clusters × 5 (ρ 0.5)",
+      "seeds": 150,
+      "truthN": null,
+      "edge": false,
+      "verdictError": 0,
+      "falseSurvives": 0,
+      "falseFragile": 0,
+      "power": null,
+      "inconclusive": 1,
+      "methodsDisagree": 0.04666666666666667,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.9733333333333334,
+        "against": 0.02666666666666667
+      },
+      "plateauShare": null,
+      "rates": {
+        "naivePSR": 0.8266666666666667,
+        "naivePSRnormal": 0.8266666666666667,
+        "dsrAggressive": 0,
+        "dsrCentral": 0,
+        "dsrConservative": 0,
+        "dsrRawN": 0,
+        "realityCheck": 0.02666666666666667,
+        "spa": 0.04666666666666667,
+        "bootstrap": 0.03333333333333333,
+        "stepdown": 0.03333333333333333,
+        "pboAtLeastHalf": 0.49333333333333335,
+        "pboPurgedAtLeastHalf": 0.4666666666666667,
+        "oosPositive": 0.5
+      },
+      "verdicts": {
+        "survives": 0,
+        "fragile": 0,
+        "unproven": 1,
+        "luck": 0
+      },
+      "nEffMedian": {
+        "aggressive": 24.773801744326715,
+        "central": 33.877170875113094,
+        "conservative": 39,
+        "implied": 38.28145024917103
+      },
+      "meanWinnerSharpe": 0.6715701559401838
+    },
+    "families": {
+      "name": "Multiple strategy families, no edge: 4 families pooled",
+      "seeds": 150,
+      "truthN": null,
+      "edge": false,
+      "verdictError": 0.05333333333333334,
+      "falseSurvives": 0,
+      "falseFragile": 0.05333333333333334,
+      "power": null,
+      "inconclusive": 0.6066666666666667,
+      "methodsDisagree": 0.06,
+      "epistemic": {
+        "skill": 0,
+        "insufficient": 0.6133333333333333,
+        "against": 0.38666666666666666
+      },
+      "plateauShare": 0,
+      "rates": {
+        "naivePSR": 0.84,
+        "naivePSRnormal": 0.84,
+        "dsrAggressive": 0.06,
+        "dsrCentral": 0.006666666666666667,
+        "dsrConservative": 0,
+        "dsrRawN": 0,
+        "realityCheck": 0.04,
+        "spa": 0.04666666666666667,
+        "bootstrap": 0.04,
+        "stepdown": 0.04,
+        "pboAtLeastHalf": 0.5333333333333333,
+        "pboPurgedAtLeastHalf": 0.5666666666666667,
+        "oosPositive": 0.4533333333333333
+      },
+      "verdicts": {
+        "survives": 0,
+        "fragile": 0.05333333333333334,
+        "unproven": 0.6066666666666667,
+        "luck": 0.34
+      },
+      "nEffMedian": {
+        "aggressive": 6.275862603521912,
+        "central": 18.332933927408654,
+        "conservative": 37,
+        "implied": 57.15787148589635
+      },
+      "meanWinnerSharpe": 0.6766276355394475
+    },
+    "costs_high": {
+      "name": "High transaction costs: trend 35%/yr at 30 bps",
+      "seeds": 150,
+      "truthN": null,
+      "edge": true,
+      "verdictError": 0.013333333333333334,
+      "falseSurvives": null,
+      "falseFragile": null,
+      "power": 0.8466666666666667,
+      "inconclusive": 0.14,
+      "methodsDisagree": 0.11333333333333333,
+      "epistemic": {
+        "skill": 0.24666666666666667,
+        "insufficient": 0.68,
+        "against": 0.07333333333333333
+      },
+      "plateauShare": 0.5466666666666666,
+      "rates": {
+        "naivePSR": 0.96,
+        "naivePSRnormal": 0.96,
+        "dsrAggressive": 0.9,
+        "dsrCentral": 0.7933333333333333,
+        "dsrConservative": 0.6666666666666666,
+        "dsrRawN": 0.26666666666666666,
+        "realityCheck": 0.76,
+        "spa": 0.84,
+        "bootstrap": 0.7666666666666667,
+        "stepdown": 0.7666666666666667,
+        "pboAtLeastHalf": 0.4866666666666667,
+        "pboPurgedAtLeastHalf": 0.5066666666666667,
+        "oosPositive": 0.6933333333333334
+      },
+      "verdicts": {
+        "survives": 0.24666666666666667,
+        "fragile": 0.6,
+        "unproven": 0.14,
+        "luck": 0.013333333333333334
+      },
+      "nEffMedian": {
+        "aggressive": 2.527302530525868,
+        "central": 5.4282852823934675,
+        "conservative": 9,
+        "implied": 6.5395118694135075
+      },
+      "meanWinnerSharpe": 1.1526733456628813
+    },
+    "regime_edge": {
+      "name": "Regime-dependent edge: trend 35%/yr only in the first 60% of time",
+      "seeds": 150,
+      "truthN": null,
+      "edge": "decayed",
+      "verdictError": 0.6866666666666666,
+      "falseSurvives": 0.1,
+      "falseFragile": 0.5866666666666667,
+      "power": null,
+      "inconclusive": 0.29333333333333333,
+      "methodsDisagree": 0.14666666666666667,
+      "epistemic": {
+        "skill": 0.1,
+        "insufficient": 0.8333333333333334,
+        "against": 0.06666666666666667
+      },
+      "plateauShare": 0.5,
+      "rates": {
+        "naivePSR": 0.9666666666666667,
+        "naivePSRnormal": 0.9666666666666667,
+        "dsrAggressive": 0.76,
+        "dsrCentral": 0.56,
+        "dsrConservative": 0.4666666666666667,
+        "dsrRawN": 0.10666666666666667,
+        "realityCheck": 0.6,
+        "spa": 0.68,
+        "bootstrap": 0.5666666666666667,
+        "stepdown": 0.5666666666666667,
+        "pboAtLeastHalf": 0.5733333333333334,
+        "pboPurgedAtLeastHalf": 0.5866666666666667,
+        "oosPositive": 0.48
+      },
+      "verdicts": {
+        "survives": 0.1,
+        "fragile": 0.5866666666666667,
+        "unproven": 0.29333333333333333,
+        "luck": 0.02
+      },
+      "nEffMedian": {
+        "aggressive": 2.6670725117946823,
+        "central": 5.787901172355811,
+        "conservative": 9,
+        "implied": 7.129478176169844
+      },
+      "meanWinnerSharpe": 0.978728449541196
     }
   }
 }
