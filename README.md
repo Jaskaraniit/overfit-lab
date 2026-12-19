@@ -2,7 +2,7 @@
 
 **Statistical due diligence for quantitative research.**
 
-[![tests](https://github.com/OWNER/overfit-lab/actions/workflows/tests.yml/badge.svg)](https://github.com/OWNER/overfit-lab/actions/workflows/tests.yml)
+[![tests](https://github.com/Jaskaraniit/overfit-lab/actions/workflows/tests.yml/badge.svg)](https://github.com/Jaskaraniit/overfit-lab/actions/workflows/tests.yml)
 ![JavaScript](https://img.shields.io/badge/JavaScript-no%20dependencies-f7df1e)
 ![Runs in browser](https://img.shields.io/badge/runs-in%20the%20browser-2ea44f)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
@@ -20,7 +20,7 @@ Everything runs in the browser (Web Workers): no server, no build step, no runti
 ## Quick start
 
 ```bash
-git clone https://github.com/OWNER/overfit-lab.git
+git clone https://github.com/Jaskaraniit/overfit-lab.git
 cd overfit-lab
 python3 -m http.server 8765      # then open http://localhost:8765/index.html
 ```
