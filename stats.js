@@ -1058,6 +1058,23 @@
    * Prado's rule of thumb. Returns each PBO and whether the conclusion
    * (PBO >= threshold) differs between designs.
    */
+  /**
+   * The observation ranges one CSCV split actually uses (v4.1, for audit and tests). For a split given by
+   * `mask` (bit b set = block b in sample) returns the in-sample and out-of-sample [start, end) ranges after
+   * purging and embargo, exactly as cscvPurged trims them. Used to prove that no in-sample observation lies
+   * within `purge` of an out-of-sample block, and none within `purge + embargo` after one.
+   */
+  function cscvLayout(T, S, mask, purge = 0, embargo = 0) {
+    const L = Math.floor(T / S), head = purge + embargo, tail = purge, IS = [], OOS = [];
+    for (let b = 0; b < S; b++) {
+      const a = b * L, e = (b + 1) * L;
+      if (!(mask & (1 << b))) { OOS.push([a, e]); continue; }
+      const prevOut = b > 0 && !(mask & (1 << (b - 1))), nextOut = b < S - 1 && !(mask & (1 << (b + 1)));
+      IS.push([a + (prevOut ? head : 0), e - (nextOut ? tail : 0)]);
+    }
+    return { IS, OOS, blockLen: L };
+  }
+
   function pboComparison(cols, S, metric, ppy, opts = {}) {
     const T = cols[0].length;
     const purge = opts.purge ?? Math.max(1, Math.round(Math.pow(T, 1 / 3)));
@@ -1158,6 +1175,6 @@
     expectedMaxSRExact, dsrExact, impliedTrials, loAnnualisation, perfMetrics, METRICS, blockStats, scoreBlocks,
     cscvMetric, symEigenvaluesQL, clusterCount, effectiveTrialsV2, sha256, prng, stationarySegments,
     bootstrapMoments, realityCheckSPA, bootstrapHaircut, quantile, extent,
-    cscvPurged, pboComparison, stepdownBootstrap, methodsAgreement,
+    cscvPurged, cscvLayout, pboComparison, stepdownBootstrap, methodsAgreement,
   };
 });
