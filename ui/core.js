@@ -176,7 +176,7 @@ window.OL = (() => {
   function runTask(task, c, onProgress) {
     return new Promise((resolve, reject) => {
       if (job) cancel(true);
-      let w = null; try { w = new Worker('worker.js'); } catch (e) { w = null; }
+      let w = null; try { w = new Worker('worker.js?v=4.1.1'); } catch (e) { w = null; }
       const me = { w, reject, task }; job = me;
       const finish = (ok, val) => { if (job !== me) return; job = null; $('cancelBtn').hidden = true; ok ? resolve(val) : reject(val); };
       const prog = (s, f, d) => { if (job === me && onProgress) onProgress(s, f, d); };

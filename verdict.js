@@ -94,6 +94,7 @@
     if (e.costFragile) reasons.push('Significance is lost within twice the assumed transaction cost.');
     if (provisional) reasons.push('The lockbox is still sealed.');
     if (epistemic.key === 'insufficient' && !epistemic.partial) reasons.push('Neither significance nor evidence against.');
+    if (epistemic.key === 'against' && key !== 'luck') reasons.push('The in-sample rules do not point to luck; only the unseen data is against the claim.');
     const LEVELS = ['HIGH', 'MODERATE', 'LOW'];
     const confidence = { level: LEVELS[Math.min(2, reasons.length)], reasons, note: 'Confidence in this verdict, not a probability that the strategy works.' };
     epistemic.confidence = confidence.level;

@@ -2,6 +2,14 @@
 
 All notable changes. Results change only when the methodology version changes. Each methodology change is explained here.
 
+## v4.1.0 site fixes — 2026-12-20 (no change to results)
+
+- Scripts, styles and the worker now load with a version tag (`?v=4.1.1`), so a browser holding cached v4 files can no longer mix old and new code after an update.
+- Dashboard: when the verdict rules say *Not proven* but the unseen data is significantly negative, the card now says so ("RULES: NOT PROVEN · UNSEEN DATA: AGAINST") instead of showing two conflicting labels; the verdict's confidence drops one level in that case, and the confidence pill is neutral rather than green.
+- Execution & capacity: the evidence strip no longer overflows ("CONDITIONAL" shortened to "COND." with the full level on hover); the section badge shows the evidence level at the current cost instead of a misleading "0 bp".
+- Research lineage: arrows stay attached to their stage when the chain wraps.
+- Search ledger on phones: the long note column is hidden below 700 px.
+
 ## v4.1.0 — 2026-12-20 · methodology M4.1
 
 **Research integrity hardening.** Nothing was redesigned; weaknesses were fixed, everything that worked was kept, and every change has tests and documentation.

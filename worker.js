@@ -1,7 +1,7 @@
 /* worker.js — runs the heavy computations off the main thread. Progress
  * messages carry the current stage, the fraction done and, where the engine
  * provides it, a partial result (real intermediate data, never simulated). */
-importScripts('stats.js', 'data.js', 'verdict.js', 'research.js', 'protocol.js', 'diligence.js', 'engine.js', 'fool.js');
+importScripts(...['stats.js', 'data.js', 'verdict.js', 'research.js', 'protocol.js', 'diligence.js', 'engine.js', 'fool.js'].map(f => f + '?v=4.1.1'));
 
 self.onmessage = (e) => {
   const { id, task, cfg } = e.data;

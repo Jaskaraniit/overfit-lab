@@ -40,11 +40,11 @@
       return ui.head('01', 'Overview', 'Did I discover an edge, or did my research process manufacture one?', `Experiment <code>${esc(R.record.id)}</code> · ${esc(R.dataset.description)} · ${esc(R.family)} · selected by ${esc(R.selection.name)}.`) +
       `<div class="hero">
         <div class="verdict" data-k="${E.key}">
-          <div class="state">FINAL VERDICT · ${esc(V.label.toUpperCase())}</div>
+          <div class="state">FINAL VERDICT${V.key === 'unproven' && E.key === 'against' ? ' · RULES: NOT PROVEN · UNSEEN DATA: AGAINST' : ' · ' + esc(V.label.toUpperCase())}</div>
           <div class="big">${esc(E.label)}</div>
           <p class="sub">${esc(E.text)}</p>
-          <p class="small mute">${esc(V.fired)}</p>
-          <div class="flags">${flags}<span class="pill ${c.audit.verdict}">AUDIT ${c.audit.verdict}</span>${c.confidence ? `<span class="pill ${c.confidence.level === 'HIGH' ? 'pass' : c.confidence.level === 'LOW' ? 'fail' : 'warn'}" title="${esc(c.confidence.note)}">CONFIDENCE ${c.confidence.level}</span>` : ''}</div>
+          <p class="small mute">Verdict rule: ${esc(V.fired)}</p>
+          <div class="flags">${flags}<span class="pill ${c.audit.verdict}">AUDIT ${c.audit.verdict}</span>${c.confidence ? `<span class="pill conf-pill" title="${esc(c.confidence.note)}">CONFIDENCE ${c.confidence.level}</span>` : ''}</div>
           ${c.confidence && c.confidence.reasons.length ? `<p class="tiny mute conf">Confidence lowered: ${c.confidence.reasons.map(esc).join(' ')}</p>` : ''}
         </div>
         <div class="qs">
