@@ -26,38 +26,73 @@
     },
   });
 
-  // ================================================================== degrees of freedom & search budget
+  // ================================================================== search ledger & degrees of freedom (v4.1)
+  let ledgerFilter = '';
   OL.view('dof', {
-    title: 'Degrees of freedom', group: 'Integrity',
+    title: 'Search ledger', group: 'Integrity',
     badge: () => { const d = OL.ctx().dof; return { t: d.unknown ? d.unknown + ' unknown' : 'all known', c: d.unknown ? 'warn' : 'good' }; },
     render(c) {
-      const R = st.R; if (!R) return ui.head('14', 'Integrity', 'Research degrees of freedom') + ui.needRun();
-      const D = c.dof, B = c.budget, dec = OL.declared[R.datasetKey] || {};
-      return ui.head('14', 'Integrity', 'Research degrees of freedom & search budget', 'Every choice a researcher can make is a hidden test. This inventory classifies each one as observed by this tool, declared by you, or unknown, and turns the result into a transparent complexity index.') +
-        `<div class="callout bad"><b>Statistical correction only accounts for research choices that have been disclosed.</b> If you tried things outside this tool and do not declare them, every adjusted number in Overfit Lab is too optimistic.</div>` +
-        ui.guide({ look: 'Fourteen kinds of research choice, how many alternatives each had, and whether the tool saw them.', why: 'The deflated Sharpe and the bootstrap only correct for the search they can count.',
-          conclude: `${D.unknown} of ${D.items.length} kinds of choice are unknown. Complexity ${D.complexity.low}–${D.complexity.high}/100 (${D.bits.low.toFixed(1)}–${D.bits.high.toFixed(1)} bits): the search could amount to ${D.implicitTrials.low.toLocaleString()}–${D.implicitTrials.high.toLocaleString()} implicit trials if every choice were crossed.`,
-          assume: esc(D.assumption), invalidate: 'This is a bookkeeping device, <b>not an exact statistical quantity</b>: choices are correlated and unequally consequential.' }) +
-        `<div class="g g64">${ui.panel('Inventory', ui.table(['Choice', 'Status', { t: 'Observed', n: 1 }, { t: 'Declared', n: 1 }, { t: 'Alternatives', n: 1 }, 'Note'], D.items.map(i => `<tr><td>${esc(i.label)}</td><td>${ui.pill(i.status)}</td><td class="n">${i.observed ?? '—'}</td><td class="n">${i.declared ?? '—'}</td><td class="n">${i.status === 'UNKNOWN' ? `1–${OFDiligence.UNKNOWN_CHOICES}?` : i.choices}</td><td class="small mute">${esc(i.note)}</td></tr>`)) + `<p class="note">${esc(D.formula)}</p>`)}
-          ${ui.panel('Complexity', `<p style="font:600 34px var(--mono);margin:0">${D.complexity.low}–${D.complexity.high}<span class="mute" style="font-size:14px">/100</span></p><div class="ruler" data-band="${D.complexity.high >= 70 ? 'lo' : D.complexity.high >= 40 ? 'mid' : 'hi'}" style="margin:8px 0"><i style="width:${D.complexity.high}%"></i></div>
-            <dl class="kv"><dt>Bits of freedom</dt><dd>${D.bits.low.toFixed(1)}–${D.bits.high.toFixed(1)}</dd><dt>Implicit trials</dt><dd>${D.implicitTrials.low.toLocaleString()}–${D.implicitTrials.high.toLocaleString()}</dd><dt>Known search</dt><dd>${B.known.variants.toLocaleString()} variants in ${B.known.configs} configuration(s) (N_eff ≈ ${nf(B.known.nEff)})</dd>
-            ${B.declared ? `<dt>Declared search</dt><dd>×${B.declared.multiplier.toLocaleString()} and +${B.declared.extraVariants.toLocaleString()} variants → ${B.declared.lower.toLocaleString()}–${B.declared.upper.toLocaleString()} (N_eff ${nf(B.declared.nEffLower)}–${nf(B.declared.nEffUpper)})</dd>` : '<dt>Declared search</dt><dd>none</dd>'}
-            <dt>Unknown search</dt><dd>not counted anywhere</dd></dl>`)}</div>` +
-        ui.panel('Declare search done outside this tool', `<p class="small mute">How many alternatives did you consider for each decision, here or anywhere else? 1 means "only what you see here". Declarations are stored per dataset in this browser and logged.</p>
-          <div class="g g4">${OFProtocol.DECISIONS.map(([k, l, help]) => `<label class="f" title="${esc(help)}"><span>${esc(l)}</span><input type="number" min="1" step="1" id="dc-${k}" value="${dec[k] ?? ''}" placeholder="1"></label>`).join('')}
-          <label class="f"><span>Extra variants tested elsewhere</span><input type="number" min="0" step="1" id="dc-extraVariants" value="${dec.extraVariants ?? ''}" placeholder="0"></label></div>
-          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" id="dcSave">Save declaration</button>${OL.declared[R.datasetKey] ? '<button class="btn" id="dcClear">Remove declaration</button>' : ''}</div>`);
+      const R = st.R; if (!R) return ui.head('14', 'Integrity', 'Research search ledger') + ui.needRun();
+      const L = c.ledger, D = L.dof, Cv = L.coverage, decl = (OL.declarations[R.datasetKey] || []), legacy = OL.declared[R.datasetKey] || null, sens = L.sensitivity;
+      const q = ledgerFilter.toLowerCase();
+      const rows = L.experiments.filter(e => !q || JSON.stringify(e).toLowerCase().includes(q));
+      const card = (k, title, big, sub, extra) => `<div class="cov ${k}"><div class="ct">${title}</div><div class="cb">${big}</div><div class="cs">${sub}</div>${extra || ''}</div>`;
+      return ui.head('14', 'Integrity', 'Research search ledger', 'Every research choice is a hidden test. The ledger records what this tool observed, what you declare you tried elsewhere, and what remains unknown, and keeps the three apart.') +
+        `<div class="callout bad"><b>${esc(Cv.warning)}</b> Statistical correction only accounts for research choices that have been disclosed. Undeclared search makes every adjusted number in Overfit Lab too optimistic.</div>` +
+        `<div class="covs" role="group" aria-label="Search coverage">
+          ${card('obs', 'OBSERVED', L.observedVariants.toLocaleString() + ' variants', `${Cv.observed.experiments} experiment(s) on this dataset · ${Cv.observed.dimensions.length} dimensions recorded`)}
+          ${card('decl', 'DECLARED EXTERNAL', Cv.declared.entries ? `+${Cv.declared.variants.toLocaleString()} variants · ×${nf(Cv.declared.multiplier)}` : 'none', `${Cv.declared.entries} declaration(s) · ${esc(OFDiligence.DECLARED_LABEL)}`)}
+          ${card('unk', 'UNKNOWN', 'Possible', `${Cv.unknown.dimensions.length} dimension(s) neither recorded nor declared. ${esc(Cv.unknown.note)}`)}
+        </div>` +
+        ui.guide({ look: 'Fourteen kinds of research choice, split into observed, declared and unknown, and the declared search as a sensitivity on the deflated Sharpe.', why: 'The deflated Sharpe and the bootstrap only correct for the search they can count.',
+          conclude: `${D.unknown} of ${D.items.length} kinds of choice are unknown. Research complexity ${D.complexity.low}–${D.complexity.high}/100.${sens ? ` Counting the declared search in full moves the deflated Sharpe from ${pct(sens.observed.dsr, 1)} to ${pct(sens.upper.dsr, 1)}${sens.changes ? ' — <b>the significance conclusion changes</b>' : ''}.` : ''}`,
+          assume: esc(D.assumption), invalidate: `${esc(D.statement)} Declarations are the researcher's own statement and are not independently verified.` }) +
+        `<div class="g g64">${ui.panel('Degrees of freedom', ui.table(['Choice', 'Status', { t: 'Observed', n: 1 }, { t: 'Declared extra', n: 1 }, { t: 'Alternatives', n: 1 }, 'Note'], D.items.map(i => `<tr><td>${esc(i.label)}</td><td>${ui.pill(i.status)}</td><td class="n">${i.observed ?? '—'}</td><td class="n">${i.declared ?? '—'}</td><td class="n">${i.status === 'UNKNOWN' ? `1–${OFDiligence.UNKNOWN_CHOICES}?` : i.choices}</td><td class="small mute">${esc(i.note)}</td></tr>`)) + `<p class="note">${esc(D.formula)}</p>`)}
+          ${ui.panel('Research complexity score', `<p style="font:600 34px var(--mono);margin:0">${D.complexity.low}–${D.complexity.high}<span class="mute" style="font-size:14px">/100</span></p><div class="ruler" data-band="${D.complexity.high >= 70 ? 'lo' : D.complexity.high >= 40 ? 'mid' : 'hi'}" style="margin:8px 0"><i style="width:${D.complexity.high}%"></i></div>
+            <dl class="kv"><dt>Observed bits</dt><dd>${D.bits.observed.toFixed(1)} (complexity ${D.complexity.observed})</dd><dt>Declared bits</dt><dd>${D.bits.declared.toFixed(1)}</dd><dt>Unknown bits</dt><dd>0–${D.bits.unknownMax.toFixed(1)}</dd>
+            <dt>Declared search range</dt><dd>${L.declaredRange.lower.toLocaleString()}–${L.declaredRange.upper.toLocaleString()} variants</dd>
+            ${sens ? `<dt>DSR sensitivity</dt><dd>observed ${pct(sens.observed.dsr, 1)} → ${pct(sens.lower.dsr, 1)}–${pct(sens.upper.dsr, 1)} with declared search</dd>` : '<dt>DSR sensitivity</dt><dd>no declarations</dd>'}
+            <dt>Main corrections use</dt><dd>observed search only</dd></dl>
+            <p class="note"><b>${esc(D.statement)}</b></p>`)}</div>` +
+        `<div class="g g2">${ui.panel('Declare search done outside this tool', `<p class="small mute">Each declaration adds alternatives you tried elsewhere (other software, notebooks, earlier ideas). Declarations are stored per dataset in this browser, timestamped and logged. They are labelled <b>${esc(OFDiligence.DECLARED_LABEL)}</b></p>
+            <div class="g g2"><label class="f"><span>Dimension</span><select id="dlKey">${OFDiligence.DOF_ITEMS.map(([k, l]) => `<option value="${k}">${esc(k === 'combinations' ? 'Extra variants / parameter combinations' : l)}</option>`).join('')}</select></label>
+            <label class="f"><span>Additional alternatives tried</span><input type="number" id="dlExtra" min="1" step="1" value="1"></label></div>
+            <label class="f"><span>Note (what was tried, where)</span><input type="text" id="dlNote" maxlength="300" placeholder="e.g. 12 lookbacks tested in a notebook in March"></label>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" id="dlAdd">Add declaration</button></div>
+            <details class="more"${legacy ? ' open' : ''}><summary>Totals per decision (v4 form)</summary><p class="tiny mute">Total alternatives considered for each decision, including what this tool saw (1 = only what you see here). Converted to declarations without double counting what was observed.</p>
+            <div class="g g4">${OFProtocol.DECISIONS.map(([k, l, help]) => `<label class="f" title="${esc(help)}"><span>${esc(l)}</span><input type="number" min="1" step="1" id="dc-${k}" value="${legacy && legacy[k] != null ? legacy[k] : ''}" placeholder="1"></label>`).join('')}
+            <label class="f"><span>Extra variants tested elsewhere</span><input type="number" min="0" step="1" id="dc-extraVariants" value="${legacy && legacy.extraVariants != null ? legacy.extraVariants : ''}" placeholder="0"></label></div>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="dcSave">Save totals</button>${legacy ? '<button class="btn" id="dcClear">Remove totals</button>' : ''}</div></details>`)}
+          ${ui.panel('Declarations', L.declarations.length ? ui.table(['When', 'Dimension', { t: 'Extra', n: 1 }, 'Note', 'Status', ''], L.declarations.map(d => {
+            const i = decl.indexOf(decl.find(x => x.at === d.at && x.key === d.key && x.note === d.note));
+            return `<tr><td class="mono small">${esc(d.at ? d.at.replace('T', ' ').slice(0, 16) : 'v4 totals')}</td><td>${esc(d.key)}</td><td class="n">${d.extra != null ? d.extra : 'total ' + d.total}</td><td class="small">${esc(d.note || '')}</td><td class="tiny">${ui.pill('DECLARED')}<br>not verified</td><td>${i >= 0 ? `<button class="ex" data-dl="${i}">remove</button>` : ''}</td></tr>`; })) : ui.empty('Nothing declared. Unknown search is still possible.'))}</div>` +
+        ui.panel('Observed search (experiments on this dataset)', `<label class="f" style="max-width:340px"><span>Filter</span><input type="search" id="lgFilter" value="${esc(ledgerFilter)}" placeholder="ID, family, metric…"></label>` +
+          ui.table(['Experiment', 'When', 'Family', { t: 'Variants', n: 1 }, 'Metric', { t: 'Cost bps', n: 1 }, 'Rebalance', 'Validation'], rows.map(e => `<tr${R.record && e.id === R.record.id ? ' class="hl"' : ''}><td class="mono small">${esc(e.id)}</td><td class="mono small">${esc((e.at || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(e.cfg.family || 'uploaded')}</td><td class="n">${(e.N || 0).toLocaleString()}</td><td>${esc(e.cfg.metric || 'sharpe')}</td><td class="n">${e.cfg.costBps ?? '—'}</td><td>${e.cfg.rebalance || 1}</td><td class="small">S${e.cfg.S ?? 14}${e.cfg.purge != null ? ` p${e.cfg.purge}` : ''}${e.cfg.embargo != null ? ` e${e.cfg.embargo}` : ''}</td></tr>`)) +
+          `<p class="note">Experiments are de-duplicated by ID: re-running or re-importing one never inflates the observed search. <button class="btn sm" id="lgExport">Export search-ledger.json</button></p>`);
     },
     bind() {
       const R = st.R; if (!R) return;
+      const dk = R.datasetKey;
+      $('dlAdd') && $('dlAdd').addEventListener('click', () => {
+        const extra = Math.max(1, Math.round(+$('dlExtra').value || 1)), key = $('dlKey').value, note = $('dlNote').value.trim();
+        const d = { key, extra, note, at: OFReport.localISO(), source: 'user' };
+        OL.declarations = { ...OL.declarations, [dk]: [...(OL.declarations[dk] || []), d] };
+        OL.logEvent('declared', { datasetKey: dk, config: d }); OL.invalidate(); OL.toast('Declaration added (user-declared, not independently verified).');
+      });
+      document.querySelectorAll('#v-dof [data-dl]').forEach(b => b.addEventListener('click', () => {
+        const list = [...(OL.declarations[dk] || [])]; const [gone] = list.splice(+b.dataset.dl, 1);
+        OL.declarations = { ...OL.declarations, [dk]: list }; OL.logEvent('declared', { datasetKey: dk, config: { removed: gone } }); OL.invalidate();
+      }));
       $('dcSave') && $('dcSave').addEventListener('click', () => {
         const d = {}; for (const [k] of OFProtocol.DECISIONS) { const v = $('dc-' + k).value; if (v !== '') d[k] = Math.max(1, Math.round(+v)); }
         const ev = $('dc-extraVariants').value; if (ev !== '') d.extraVariants = Math.max(0, Math.round(+ev));
-        OL.declared = { ...OL.declared, [R.datasetKey]: d };
-        OL.logEvent('declared', { datasetKey: R.datasetKey, config: d });
+        OL.declared = { ...OL.declared, [dk]: d };
+        OL.logEvent('declared', { datasetKey: dk, config: d });
         OL.invalidate(); OL.toast('Search declaration saved.');
       });
-      $('dcClear') && $('dcClear').addEventListener('click', () => { const x = { ...OL.declared }; delete x[R.datasetKey]; OL.declared = x; OL.invalidate(); });
+      $('dcClear') && $('dcClear').addEventListener('click', () => { const x = { ...OL.declared }; delete x[dk]; OL.declared = x; OL.invalidate(); });
+      $('lgFilter') && $('lgFilter').addEventListener('input', e => { ledgerFilter = e.target.value; const pos = e.target.selectionStart; OL.renderView('dof'); const f = $('lgFilter'); if (f) { f.focus(); f.setSelectionRange(pos, pos); } });
+      $('lgExport') && $('lgExport').addEventListener('click', () => OL.save('search-ledger.json', JSON.stringify(OL.ctx().ledger.exportObj, null, 2), 'application/json'));
     },
   });
 
@@ -193,10 +228,14 @@
             <div class="drop" id="drop">Drop a CSV here, <label style="color:var(--accent);cursor:pointer;text-decoration:underline">choose a file<input type="file" id="file" accept=".csv,text/csv" hidden></label>, paste below, or <button class="btn sm" id="sample">use a sample</button>.<br><span class="tiny">${c.source === 'prices' ? 'First column dates, one price column per asset.' : 'First column dates (optional), one return column per strategy variant.'}</span></div>
             ${OL.data.fileName ? `<p class="note">Loaded <b>${esc(OL.data.fileName)}</b> at ${esc(OL.data.loadedAt)}.</p>` : ''}
             <textarea id="paste" aria-label="CSV data" placeholder="date,asset_1,asset_2…">${esc(OL.data.csvText.slice(0, 200000))}</textarea>
-            <label class="f"><span>Periods per year (0 = infer from dates)</span><input type="number" id="ppy" value="${c.ppy}" min="0" max="10000"></label>`}
+            <label class="f"><span>Periods per year (0 = infer from dates)</span><input type="number" id="ppy" value="${c.ppy}" min="0" max="10000"></label>
+            ${c.source === 'prices' ? `<details class="more" id="sigBox"${OL.data.signalsText ? ' open' : ''}><summary>External signals (fundamental or other factor data)</summary>
+              <p class="tiny mute">Fundamental strategies require external fundamental data. Overfit Lab never generates or imputes fundamentals. Paste a wide CSV: first column dates, one column per asset with the same names as the price file (e.g. earnings yield). Each close uses the latest signal dated on or before it, shifted by the publication lag; dates before the first signal stay empty.</p>
+              <textarea id="sigPaste" aria-label="Signal CSV" placeholder="date,asset_1,asset_2…">${esc((OL.data.signalsText || '').slice(0, 200000))}</textarea>
+              <label class="f"><span>Publication lag (periods)</span><input type="number" id="signalLag" value="${c.signalLag ?? 1}" min="0" max="250"></label></details>` : ''}`}
             ${rep && (rep.errors.length || rep.warnings.length) ? `<div class="callout ${rep.errors.length ? 'bad' : ''}" style="margin-top:10px"><b>Data validation</b><ul class="list">${rep.errors.map(e => `<li class="bad">${esc(e.msg)}</li>`).join('')}${rep.warnings.map(w => `<li>${esc(w.msg)}</li>`).join('')}</ul></div>` : ''}`)}
           ${ui.panel('Search', `<div class="g g2">
-            <label class="f"><span>Strategy family</span>${sel('family', [['macross', 'Moving-average crossover (trend)'], ['tsmom', 'Time-series momentum'], ['meanrev', 'Bollinger mean reversion'], ['voltiming', 'Volatility timing'], ['all', 'All families (pooled search)']], c.family)}</label>
+            <label class="f"><span>Strategy family</span>${sel('family', [['macross', 'Moving-average crossover (trend)'], ['tsmom', 'Time-series momentum'], ['meanrev', 'Bollinger mean reversion'], ['breakout', 'Donchian breakout'], ['voltiming', 'Volatility timing'], ['volscale', 'Volatility-scaled momentum'], ['xsmom', 'Cross-sectional momentum / relative strength (3+ assets)'], ['factor', 'External signal / fundamental factor (needs signal CSV)'], ['all', 'All available families (pooled search)']], c.family)}</label>
             <label class="f"><span>Selection metric</span>${sel('metric', [['sharpe', 'Sharpe'], ['sortino', 'Sortino'], ['calmar', 'Calmar'], ['cagr', 'CAGR']], c.metric)}</label>
             <label class="f"><span>Positions</span>${sel('longShort', [['true', 'Long / short'], ['false', 'Long / flat']], c.longShort)}</label>
             <label class="f"><span>Weighting (multi-asset)</span>${sel('weighting', [['equal', 'Equal'], ['invvol', 'Inverse volatility']], c.weighting)}</label>
@@ -216,6 +255,8 @@
       $('seed') && $('seed').addEventListener('input', () => { const v = parseInt($('seed').value, 10); if (v > 0) set('seed', v); });
       $('dice') && $('dice').addEventListener('click', () => { set('seed', 1 + Math.floor(Math.random() * 99999)); $('seed').value = OL.cfg.seed; });
       $('ppy') && $('ppy').addEventListener('change', () => set('ppy', +$('ppy').value || 0));
+      $('sigPaste') && $('sigPaste').addEventListener('input', () => { OL.data.signalsText = $('sigPaste').value; });
+      $('signalLag') && $('signalLag').addEventListener('change', () => set('signalLag', Math.max(0, +$('signalLag').value || 0)));
       const load = (text, name) => { OL.data.csvText = text; OL.data.fileName = name; OL.data.loadedAt = OFReport.localISO(); if ($('paste')) $('paste').value = text.slice(0, 200000); };
       $('paste') && $('paste').addEventListener('input', () => { OL.data.csvText = $('paste').value; OL.data.fileName = 'pasted CSV'; OL.data.loadedAt = OFReport.localISO(); });
       $('sample') && $('sample').addEventListener('click', () => { load(sampleCSV(), 'sample-prices.csv (simulated)'); if (OL.cfg.source === 'variants') set('source', 'prices'); OL.renderView('setup'); });

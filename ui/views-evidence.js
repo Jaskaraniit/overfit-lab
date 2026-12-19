@@ -44,7 +44,8 @@
           <div class="big">${esc(E.label)}</div>
           <p class="sub">${esc(E.text)}</p>
           <p class="small mute">${esc(V.fired)}</p>
-          <div class="flags">${flags}<span class="pill ${c.audit.verdict}">AUDIT ${c.audit.verdict}</span></div>
+          <div class="flags">${flags}<span class="pill ${c.audit.verdict}">AUDIT ${c.audit.verdict}</span>${c.confidence ? `<span class="pill ${c.confidence.level === 'HIGH' ? 'pass' : c.confidence.level === 'LOW' ? 'fail' : 'warn'}" title="${esc(c.confidence.note)}">CONFIDENCE ${c.confidence.level}</span>` : ''}</div>
+          ${c.confidence && c.confidence.reasons.length ? `<p class="tiny mute conf">Confidence lowered: ${c.confidence.reasons.map(esc).join(' ')}</p>` : ''}
         </div>
         <div class="qs">
           <div class="q"><span class="ql">What did I find?</span><span class="qa"><b>${esc(R.winner.label)}</b> · in-sample Sharpe <b>${f2(w.srAnn)}</b> · naive confidence ${pct(R.psr0, 1)}</span></div>
@@ -53,6 +54,8 @@
         </div>
       </div>
       <div class="meters" role="group" aria-label="Credibility scores">${meters}</div>
+      <p class="note scorenote">${esc(OFDiligence.SCORE_NOTE)}</p>
+      ${ui.panel('Evidence matrix', `<div class="matrix" role="list">${c.matrix.rows.map(x => `<div class="mx" role="listitem" data-l="${x.level}" title="${esc(x.rule)}"><span class="mxl">${esc(x.label)}</span><span class="mxv">${x.level}</span><span class="mxw">${esc(x.why)}</span></div>`).join('')}</div><p class="note">Each category is rated from the computed results by the rule shown on hover. UNKNOWN means the evidence does not exist yet, not that it is bad.</p>`)}
       <div class="g g64">
         ${ui.panel('Research credibility map', ui.chart('dCred', 'Research credibility map: selection robustness against out-of-sample evidence', 'tall') + `<p class="note">X: selection robustness · Y: OOS evidence · bubble size: research complexity (upper bound) · outline: data integrity. Faded bubbles are earlier experiments in this browser. Quadrant: <b>${esc(c.credibility.quadrant)}</b>.</p>`, ui.exp('dCred'))}
         ${ui.panel('Sharpe decay', ui.chart('dWf', 'Sharpe decay waterfall from gross to out-of-sample', 'tall') + '<p class="note">Hover a step for its cause. Estimates, approximations, evidence levels and realised values are different kinds of number; each step is labelled.</p>', ui.exp('dWf'))}
@@ -60,7 +63,7 @@
       ${ui.panel('Research pipeline', `<div class="pipe" role="list">${pipe.map(p => `<button role="listitem" data-k="${p.key}" data-s="${p.status}" aria-expanded="${stageOpen === p.key}"><span class="pl">${esc(p.label)}</span><span class="ps">${esc(p.stat)}</span></button>`).join('')}</div>
         ${det ? `<div class="pdet"><div><b>Status</b>${ui.pill(det.status)} ${esc(det.stat)}</div><div><b>Evidence</b>${esc(det.evidence)}</div><div><b>Warnings</b>${det.warnings.length ? det.warnings.map(esc).join('<br>') : '<span class="mute">none</span>'}</div><div><b>Fails if</b>${esc(det.failIf)}</div></div>` : '<p class="note">Select a stage for its status, key statistic, warnings, evidence and failure conditions.</p>'}`, '<span class="tiny mute">click a stage</span>')}
       <div class="g g46">
-        ${ui.panel('What would convince me?', c.convince.length ? `<ul class="convince">${c.convince.map(x => `<li><span>${esc(x.need)}<br><span class="tiny mute">${esc(x.why)}</span></span><span class="now">now: ${esc(x.current)}</span></li>`).join('')}</ul>` : '<p class="good">Nothing is missing by the rules applied here. That is not proof of an edge.</p>', `<span class="tiny mute">${c.convince.length} requirement${c.convince.length === 1 ? '' : 's'}</span>`)}
+        ${ui.panel('What would strengthen this research?', c.convince.length ? `<ol class="convince">${c.convince.map(x => `<li data-p="${x.priority}"><span><b class="cn">${x.n}.</b> ${esc(x.need)}<br><span class="tiny mute">${esc(x.why)}</span></span><span class="now">now: ${esc(x.current)}</span></li>`).join('')}</ol>` : '<p class="good">Nothing is missing by the rules applied here. That is not proof of an edge.</p>', `<span class="tiny mute">${c.convince.length} requirement${c.convince.length === 1 ? '' : 's'}</span>`)}
         ${ui.panel('Every variant, and the winner', ui.chart('dEq', 'Cumulative log return of every variant with the winner highlighted', 'tall') + '<p class="note">Grey: every variant of the search. Highlighted: the in-sample winner. Shaded: out-of-sample (and lockbox, once opened). Drag to zoom, double-click to reset.</p>', ui.exp('dEq'))}
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -196,6 +199,7 @@
   });
 
   // ================================================================== PBO
+  const PBO_WARN = 'PBO measures selection instability under the chosen validation procedure. It does not directly prove whether an economic edge exists.';
   OL.view('pbo', {
     title: 'PBO & cross-validation', group: 'Evidence',
     badge: () => ({ t: pct(st.R.pboCompare.designs[3].pbo), c: st.R.pboCompare.disagree ? 'warn' : st.R.pboCompare.designs[3].pbo >= 0.5 ? 'bad' : 'good' }),
@@ -207,7 +211,12 @@
           why: 'If selection picks variants that do not stay good, the search is fitting noise regardless of the headline Sharpe.',
           conclude: P.disagree ? '<b class="warn">The conclusion changes with the design</b>: treat PBO as unreliable here and say so.' : P.designs[3].pbo >= 0.5 ? 'Selection does not survive cross-validation under any design.' : 'Selection is stable under every design, which is necessary but not proof of an edge.',
           assume: 'Contiguous blocks; returns weakly dependent across blocks; all variants scored on the same periods.', invalidate: 'A strong common edge keeps PBO near 50% (every variant earns); very short blocks; long-memory returns.' }) +
-        (P.disagree ? '<div class="banner warn">CONCLUSION DEPENDS ON THE DESIGN</div>' : '') +
+        (P.disagree ? '<div class="banner warn">Validation methodology changes the conclusion.</div>' : '') +
+        `<div class="callout">${esc(PBO_WARN)}</div>` +
+        ui.panel('Purge & embargo', `<div class="g g4"><label class="f"><span>Purge (periods)</span><input type="number" id="pbPurge" min="0" step="1" value="${OL.cfg.purge ?? ''}" placeholder="auto: ${P.purge}"></label>
+          <label class="f"><span>Embargo (periods)</span><input type="number" id="pbEmb" min="0" step="1" value="${OL.cfg.embargo ?? ''}" placeholder="auto: ${P.embargo}"></label></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn pri" id="pbApply">Apply and re-run</button><button class="btn" id="pbAuto"${OL.cfg.purge == null && OL.cfg.embargo == null ? ' disabled' : ''}>Use defaults</button></div>
+          <p class="note">Current: purge ${P.purge}, embargo ${P.embargo} of ${P.blockLen}-period blocks. Changing them changes the experiment configuration (a new experiment ID) and is recorded as another configuration.</p>`) +
         `<div class="g g2">${ui.panel('PBO by design', ui.chart('pBars', 'PBO under standard, purged, embargoed and purged-plus-embargoed CSCV', 'short') + ui.table(['Design', { t: 'Purge', n: 1 }, { t: 'Embargo', n: 1 }, { t: 'PBO', n: 1 }, { t: 'IS removed', n: 1 }, 'Conclusion'],
             P.designs.map(d => `<tr><td>${esc(d.label)}</td><td class="n">${d.purge}</td><td class="n">${d.embargo}</td><td class="n">${pct(d.pbo, 1)}</td><td class="n">${pct(d.trimmedShare, 1)}</td><td>${d.overfit ? '<span class="bad">overfit (≥ 50%)</span>' : '<span class="good">below 50%</span>'}</td></tr>`)), ui.exp('pBars'))}
           ${ui.panel('Logit distributions', ui.chart('pLog', 'Distribution of CSCV logits, standard design', 'short') + ui.chart('pLog2', 'Distribution of CSCV logits, purged and embargoed design', 'short') + '<p class="note">Each split gives the logit of the in-sample winner\'s out-of-sample rank; PBO is the share at or below zero. Top: standard CSCV. Bottom: purged + embargoed.</p>', ui.exp('pLog') + ui.exp('pLog2'))}</div>
@@ -218,6 +227,13 @@
             <dt>Test side</dt><dd>Never trimmed, so out-of-sample scores are identical across designs.</dd>
             <dt>Equivalence</dt><dd>With purge = embargo = 0 the purged implementation reproduces standard CSCV exactly (unit-tested).</dd>
             <dt>Selection metric</dt><dd>${esc(R.selection.name)}.</dd></dl>`)}</div>`;
+    },
+    bind() {
+      $('pbApply') && $('pbApply').addEventListener('click', () => {
+        const v = id => $(id).value === '' ? null : Math.max(0, Math.round(+$(id).value));
+        OL.cfg = { ...OL.cfg, purge: v('pbPurge'), embargo: v('pbEmb') }; OL.runResearch();
+      });
+      $('pbAuto') && $('pbAuto').addEventListener('click', () => { OL.cfg = { ...OL.cfg, purge: null, embargo: null }; OL.runResearch(); });
     },
     draw() {
       const R = st.R; if (!R) return; const T = C.theme, P = R.pboCompare;

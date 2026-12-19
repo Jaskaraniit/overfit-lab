@@ -128,48 +128,71 @@
   });
 
   // ================================================================== costs
-  const COSTF = [['commission', 'Commission (bps)', 0, 20, 0.1], ['fees', 'Exchange fees (bps)', 0, 5, 0.05], ['spread', 'Quoted spread (bps)', 0, 30, 0.1], ['slippage', 'Slippage (bps)', 0, 20, 0.1],
-    ['impactK', 'Impact coefficient k', 0, 1, 0.01], ['dailyVolBps', 'Daily volatility (bps)', 20, 400, 1], ['positionSize', 'Position size ($)', 1e4, 1e9, 1e4], ['adv', 'Average daily traded value ($)', 1e6, 1e11, 1e6]];
+  const COSTF = [
+    ['commission', 'Commission (bps of traded value)', 0, 20, 0.1], ['fees', 'Exchange & regulatory fees (bps)', 0, 5, 0.05], ['spread', 'Quoted spread (bps; half is paid)', 0, 50, 0.1],
+    ['slippage', 'Slippage vs. decision price (bps)', 0, 20, 0.1], ['impactK', 'Impact coefficient k (√-law)', 0, 2, 0.01],
+    ['capital', 'Capital ($)', 1e4, 1e11, 1e4], ['adv', 'Average daily traded value per asset ($)', 1e5, 1e12, 1e5],
+    ['participationLimit', 'Max participation (share of ADV per period)', 0.001, 1, 0.001], ['positionLimit', 'Position limit (share of ADV)', 0.001, 10, 0.001],
+    ['financingBps', 'Financing on long exposure (bps/yr)', 0, 2000, 1], ['borrowBps', 'Borrow fee on shorts (bps/yr)', 0, 5000, 1],
+    ['cashRate', 'Interest on idle cash (bps/yr)', 0, 2000, 1], ['borrowAvailability', 'Borrow availability (share of shorts)', 0, 1, 0.05],
+  ];
+  const money = v => !Number.isFinite(v) || v === null ? '—' : v >= 1e9 ? '$' + (v / 1e9).toFixed(v >= 1e10 ? 0 : 1) + 'bn' : v >= 1e6 ? '$' + (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'm' : '$' + (v / 1e3).toFixed(0) + 'k';
+  const EVC = { STRONG: 'good', CONDITIONAL: 'cool', WEAK: 'warn', FAILS: 'bad' };
   OL.view('costs', {
-    title: 'Execution costs', group: 'Robustness', research: false,
+    title: 'Execution & capacity', group: 'Robustness', research: false,
     badge: () => st.R.costs ? (() => { const b = st.R.costs.breakEvenDSR; return { t: b.below ? '0 bp' : Number.isFinite(b.at) ? Math.round(b.at) + 'bp' : '>100bp', c: b.below ? 'bad' : '' }; })() : null,
     render() {
-      const R = st.R; if (!R) return ui.head('11', 'Robustness', 'Execution reality') + ui.needRun();
-      const K = R.costs, M = R.costModel, cm = { ...OFResearch.COST_DEFAULTS, ...(OL.cfg.costModel || {}) };
+      const R = st.R; if (!R) return ui.head('11', 'Robustness', 'Execution reality and capacity') + ui.needRun();
+      const K = R.costs, M = R.costModel || {}, cm = { ...OFEngine.EXEC_DEFAULTS, ...(OL.cfg.costModel || {}) }, Cp = R.capacity;
       const be = K ? K.breakEvenSharpe : null, bd = K ? K.breakEvenDSR : null;
       const bt = b => b.below ? 'already at zero cost' : Number.isFinite(b.at) ? `≈ ${b.at.toFixed(0)} bps` : 'beyond 100 bps';
-      const tot = OFResearch.costBreakdown(cm, 0);
-      return ui.head('11', 'Robustness', 'Transaction cost and execution reality', 'Commission, fees, spread, slippage and square-root market impact, priced per unit of turnover. The stress curve re-prices the fixed winner from 0 to 100 bps and shows where it stops making money and where it stops meeting the evidence threshold.') +
-        ui.guide({ look: 'Sharpe and deflated Sharpe of the selected winner as costs rise, and the cost model behind the current assumption.', why: 'High-turnover winners often exist only at zero cost. Real costs are uncertain, so the edge needs room for error.',
-          conclude: K ? `Break-even (Sharpe 0) ${bt(be)}; the evidence threshold (DSR 95%) is lost ${bt(bd)}. Current assumption ${R.cfg.costBps} bps at ${f2(R.winner.is.turnover)}× turnover a year.` : 'Uploaded returns are taken as net of costs and cannot be re-priced.',
-          assume: 'Costs are linear in turnover except impact, which follows impact = k·σ·√(participation). Break-evens are interpolated between grid levels.', invalidate: 'Capacity limits, borrow and financing costs, and impact that rises faster than the square-root law.' }) +
-        (K ? `<div class="g g64">${ui.panel('Cost stress curve', ui.chart('cs', 'Winner Sharpe from 0 to 100 bps', 'short') + ui.chart('csD', 'Winner deflated Sharpe from 0 to 100 bps', 'short') + ui.table([{ t: 'bps', n: 1 }, { t: 'Winner Sharpe', n: 1 }, { t: 'DSR', n: 1 }, { t: 'Best at this cost', n: 1 }, { t: 'Cost / yr', n: 1 }], K.rows.filter(r => [0, 10, 20, 30, 50, 75, 100].includes(r.bps) || r.current).map(r => `<tr${r.current ? ' class="hl"' : ''}><td class="n">${r.bps}${r.current ? ' (now)' : ''}</td><td class="n">${f2(r.winnerSR)}</td><td class="n">${pct(r.dsr, 1)}</td><td class="n">${f2(r.bestSR)}</td><td class="n">${pct(r.annCost, 2)}</td></tr>`)), ui.exp('cs') + ui.exp('csD'))}
-          ${ui.panel('Cost model', `<div class="g g2">${COSTF.map(([k, l, a, b, s]) => `<label class="f"><span>${l}</span><input type="number" id="cm-${k}" min="${a}" max="${b}" step="${s}" value="${cm[k]}"></label>`).join('')}</div>
-            <dl class="kv" style="margin-top:10px"><dt>Participation</dt><dd>${(tot.participation * 100).toFixed(4)}% of daily volume</dd><dt>Impact</dt><dd>${tot.impact} bps</dd><dt>Explicit</dt><dd>${tot.explicit} bps (commission + fees + ½ spread)</dd><dt>Implicit</dt><dd>${tot.implicit} bps (slippage + impact)</dd><dt>Total per unit turnover</dt><dd><b>${tot.total} bps</b></dd></dl>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn pri" id="cmApply">Apply model and re-run</button><button class="btn" id="cmClear"${OL.cfg.costModel ? '' : ' disabled'}>Use a single bps figure</button></div>
-            <p class="note">${M && M.modelled ? `Current run uses the model: ${M.total} bps.` : `Current run uses a single figure: ${R.cfg.costBps} bps.`} Applying a model changes the experiment configuration (a new experiment ID) and counts as another configuration on this dataset.</p>`)}</div>` : '');
+      const regime = M.regime === 'dynamic' ? 'the dynamic execution model' : M.regime === 'static' ? 'the v4 static cost model' : `a single linear cost of ${R.cfg.costBps} bps`;
+      return ui.head('11', 'Robustness', 'Execution reality and capacity', 'Commission, fees, half the spread, slippage, square-root market impact, financing, borrow and liquidity limits. The stress curve re-prices the fixed winner from 0 to 100 bps; the capacity curve re-runs it at increasing capital.') +
+        ui.guide({ look: 'Where the evidence weakens as costs rise, what each cost component takes, and how the winner behaves as capital grows.', why: 'High-turnover winners often exist only at zero cost and small size. Real costs are uncertain and grow with size.',
+          conclude: K ? `This run uses ${regime}: ${f2(M.effectiveBps)} bps per unit of turnover on average. Break-even (Sharpe 0) ${bt(be)}; the 95% DSR threshold is lost ${bt(bd)}.${Cp ? ` Modelled net Sharpe halves near ${money(Cp.halfSharpeCapital)} and reaches zero near ${money(Cp.zeroSharpeCapital)}.` : ''}` : 'Uploaded returns are taken as net of costs and cannot be re-priced.',
+          assume: 'Impact = k·σ·√(participation)·trade, with σ the asset\'s trailing volatility and participation = capital × trade / ADV. Trades above the participation limit are filled over several periods. Financing applies to long exposure, borrow to short exposure, cash interest to idle capital.', invalidate: 'Liquidity that disappears in stress, impact steeper than the square-root law, borrow recalls, or fees that change with venue and size.' }) +
+        (K ? `<div class="evstrip" role="list" aria-label="Evidence level by cost">${K.rows.map(r => `<div role="listitem" class="ev ${EVC[r.evidence]}${r.current ? ' cur' : ''}" title="${r.bps} bps: Sharpe ${f2(r.winnerSR)}, DSR ${pct(r.dsr, 1)}"><b>${r.bps}</b><span>${r.evidence}</span></div>`).join('')}</div>
+          <p class="note">Break-even evidence levels, computed from the actual results at each cost: STRONG DSR ≥ 95% · CONDITIONAL 80–95% · WEAK 50–80% with a positive Sharpe · FAILS otherwise. Effective current cost ${f2(K.currentBps)} bps.</p>
+          <div class="g g64">${ui.panel('Cost stress curve', ui.chart('cs', 'Winner Sharpe from 0 to 100 bps', 'short') + ui.chart('csD', 'Winner deflated Sharpe from 0 to 100 bps', 'short') + ui.exp('cs'))}
+          ${ui.panel('Cost components (winner, in sample)', `<dl class="kv"><dt>Regime</dt><dd>${esc(M.regime || 'linear')}</dd><dt>Explicit</dt><dd>${f2(M.explicit)} bps / unit turnover (commission + fees + ½ spread)</dd><dt>Slippage</dt><dd>${f2(M.slippage)} bps</dd><dt>Market impact</dt><dd>${f2(M.impact)} bps (average over trades)</dd><dt>Financing, borrow, cash</dt><dd>${pct(M.carryPctYr || 0, 2)} a year</dd><dt>Trading costs</dt><dd>${pct(M.tradingPctYr || 0, 2)} a year at ${f2(M.turnover)}× turnover</dd></dl>`)}</div>` : '') +
+        (Cp ? `<div class="g g2">${ui.panel('Capacity: capital vs net Sharpe', ui.chart('capS', 'Modelled net Sharpe of the winner as capital grows', 'short') + `<p class="note">${esc(Cp.note)}${Cp.fromModel ? '' : ' This run has no execution model, so documented defaults are used: ADV $1bn per asset, k = 0.1, participation limit 10%.'}</p>` + ui.exp('capS'))}
+          ${ui.panel('Capacity: capital vs costs', ui.chart('capC', 'Modelled total cost and impact per year as capital grows', 'short') + ui.exp('capC'))}</div>` +
+          ui.panel('Capacity table (model-based estimate)', ui.table([{ t: 'Capital', n: 1 }, { t: 'Net Sharpe', n: 1 }, { t: 'Net return/yr', n: 1 }, { t: 'Costs/yr', n: 1 }, { t: 'Impact/yr', n: 1 }, { t: 'Turnover', n: 1 }, { t: 'Max DD', n: 1 }, { t: 'p95 participation', n: 1 }, { t: 'Capped trades', n: 1 }],
+            Cp.rows.map(x => `<tr${x.current ? ' class="hl"' : ''}><td class="n">${money(x.capital)}</td><td class="n">${f2(x.sharpe)}</td><td class="n">${pct(x.netReturn, 1)}</td><td class="n">${pct(x.costPctYr, 2)}</td><td class="n">${pct(x.impactPctYr, 2)}</td><td class="n">${f2(x.turnover)}×</td><td class="n">${pct(x.mdd, 1)}</td><td class="n">${pct(x.participationP95, 2)}</td><td class="n">${pct(x.cappedShare, 0)}</td></tr>`))) : '') +
+        ui.panel('Execution model', `<div class="g g4">${COSTF.map(([k, l, a, b, s]) => `<label class="f"><span>${l}</span><input type="number" id="cm-${k}" min="${a}" max="${b}" step="${s}" value="${cm[k] ?? ''}"></label>`).join('')}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn pri" id="cmApply">Apply model and re-run</button><button class="btn" id="cmClear"${OL.cfg.costModel ? '' : ' disabled'}>Use a single bps figure</button></div>
+          <p class="note">Assumptions are documented in docs/EXECUTION-AND-CAPACITY.md. Every value is an input you choose, not a measurement. Applying a model changes the experiment configuration (a new experiment ID) and counts as another configuration on this dataset.</p>`);
     },
     bind() {
       const a = $('cmApply'); if (!a) return;
       a.addEventListener('click', () => {
         const m = {}; for (const [k] of COSTF) m[k] = +$('cm-' + k).value;
-        const b = OFResearch.costBreakdown(m, 0);
-        OL.cfg = { ...OL.cfg, costModel: m, costBps: b.total }; OL.runResearch();
+        OL.cfg = { ...OL.cfg, costModel: m, costBps: Math.round((m.commission + m.fees + m.spread / 2 + m.slippage) * 10) / 10 }; OL.runResearch();
       });
       $('cmClear').addEventListener('click', () => { OL.cfg = { ...OL.cfg, costModel: null }; OL.runResearch(); });
     },
     draw() {
-      const R = st.R; if (!R || !R.costs || !$('cs')) return; const T = C.theme, K = R.costs;
-      const marks = [];
-      if (Number.isFinite(K.breakEvenSharpe.at) && !K.breakEvenSharpe.below) marks.push({ x: K.breakEvenSharpe.at, label: 'Sharpe 0', color: T.bad });
-      if (Number.isFinite(K.breakEvenDSR.at) && !K.breakEvenDSR.below) marks.push({ x: K.breakEvenDSR.at, label: 'DSR < 95%', color: T.warn });
-      marks.push({ x: R.cfg.costBps, label: 'now', color: T.accent });
-      const x = K.rows.map(r => r.bps);
-      const grp = () => [$('cs'), $('csD')].filter(Boolean);
-      $('cs')._group = grp; $('csD')._group = grp;
-      C.line($('cs'), { x, series: [{ name: 'winner Sharpe', y: K.rows.map(r => r.winnerSR), color: T.ink, width: 2 }, { name: 'best variant at each cost', y: K.rows.map(r => r.bestSR), color: T.mute, dash: true }],
-        hlines: [{ y: 0, color: T.mute }], marks, xf: v => v.toFixed(0) + ' bps', yf: v => v.toFixed(1), brush: true });
-      C.line($('csD'), { x, series: [{ name: 'deflated Sharpe (central N)', y: K.rows.map(r => r.dsr), color: T.good, width: 2 }], hlines: [{ y: 0.95, color: T.good, dash: true, label: '95% evidence threshold' }], marks, xf: v => v.toFixed(0) + ' bps', yf: v => (v * 100).toFixed(0) + '%', yMin: 0, yMax: 1, brush: true });
+      const R = st.R; if (!R) return; const T = C.theme;
+      if (R.costs && $('cs')) {
+        const K = R.costs, marks = [];
+        if (Number.isFinite(K.breakEvenSharpe.at) && !K.breakEvenSharpe.below) marks.push({ x: K.breakEvenSharpe.at, label: 'Sharpe 0', color: T.bad });
+        if (Number.isFinite(K.breakEvenDSR.at) && !K.breakEvenDSR.below) marks.push({ x: K.breakEvenDSR.at, label: 'DSR < 95%', color: T.warn });
+        marks.push({ x: K.currentBps, label: 'now', color: T.accent });
+        const x = K.rows.map(r => r.bps);
+        const grp = () => [$('cs'), $('csD')].filter(Boolean);
+        $('cs')._group = grp; $('csD')._group = grp;
+        C.line($('cs'), { x, series: [{ name: 'winner Sharpe', y: K.rows.map(r => r.winnerSR), color: T.ink, width: 2 }, { name: 'best variant at each cost', y: K.rows.map(r => r.bestSR), color: T.mute, dash: true }],
+          hlines: [{ y: 0, color: T.mute }], marks, xf: v => v.toFixed(0) + ' bps', yf: v => v.toFixed(1), brush: true });
+        C.line($('csD'), { x, series: [{ name: 'deflated Sharpe (central N)', y: K.rows.map(r => r.dsr), color: T.good, width: 2 }], hlines: [{ y: 0.95, color: T.good, dash: true, label: '95% evidence threshold' }], marks, xf: v => v.toFixed(0) + ' bps', yf: v => (v * 100).toFixed(0) + '%', yMin: 0, yMax: 1, brush: true });
+      }
+      const Cp = R.capacity;
+      if (Cp && $('capS')) {
+        const x = Cp.rows.map(r => Math.log10(r.capital)), xf = v => money(Math.pow(10, v));
+        const marks = [{ x: Math.log10(Cp.baseCapital), label: 'current', color: T.accent }];
+        if (Cp.zeroSharpeCapital) marks.push({ x: Math.log10(Cp.zeroSharpeCapital), label: 'Sharpe ≤ 0', color: T.bad });
+        C.line($('capS'), { x, series: [{ name: 'net Sharpe', y: Cp.rows.map(r => r.sharpe), color: T.ink, width: 2 }], hlines: [{ y: 0, color: T.mute }], marks, xf, yf: v => v.toFixed(2) });
+        C.line($('capC'), { x, series: [{ name: 'total cost / yr', y: Cp.rows.map(r => r.costPctYr), color: T.bad, width: 2 }, { name: 'impact / yr', y: Cp.rows.map(r => r.impactPctYr), color: T.warn, dash: true }], marks, xf, yf: v => (v * 100).toFixed(2) + '%', legend: true });
+      }
     },
   });
 

@@ -48,13 +48,13 @@ window.OL = (() => {
     { name: 'Real trend edge', note: 'Hidden 35%/yr trend, 71 variants', cfg: { family: 'macross', gridN: 12, trend: 35, years: 10, seed: 34 } },
     { name: 'Real trend, tortured search', note: '324 momentum variants', cfg: { family: 'tsmom', gridN: 18, trend: 30, years: 10, seed: 34 } },
     { name: 'Decaying edge', note: 'Edge only in the first 60% of time', cfg: { family: 'macross', gridN: 12, trend: 35, edgeFraction: 0.6, years: 10, seed: 34 } },
-    { name: 'All families on noise', note: '390 variants, 4 families', cfg: { family: 'all', gridN: 10, trend: 0, years: 10, seed: 21 } },
+    { name: 'All families on noise', note: '590 variants, 6 families', cfg: { family: 'all', gridN: 10, trend: 0, years: 10, seed: 21 } },
     { name: 'Mean reversion on noise', note: '196 Bollinger variants', cfg: { family: 'meanrev', gridN: 14, trend: 0, years: 8, seed: 29 } },
     { name: 'Three years, 300 variants', note: 'Short sample, wide search', cfg: { family: 'tsmom', gridN: 17, trend: 0, years: 3, seed: 14 } },
     { name: 'Six assets, weak edge', note: 'Inverse-volatility portfolio', cfg: { family: 'tsmom', gridN: 10, trend: 12, years: 10, seed: 5, assets: 6, assetCorr: 0.4, weighting: 'invvol' } },
   ];
   let cfg = { ...DEFAULTS, ...store.get('overfitlab.cfg.v4', {}) };
-  const data = { csvText: '', fileName: '', loadedAt: null };
+  const data = { csvText: '', fileName: '', loadedAt: null, signalsText: '' };
 
   // ================================================================ ledger, protocols, declarations, events
   let ledger = store.get('overfitlab.ledger.v2', { experiments: [], lockboxEvents: [] });
@@ -63,6 +63,8 @@ window.OL = (() => {
   const saveLedger = () => store.set('overfitlab.ledger.v2', ledger);
   let protocols = store.get('overfitlab.protocols.v3', []);
   let declared = store.get('overfitlab.declared.v3', {});
+  let declarations = store.get('overfitlab.declarations.v41', {});   // datasetKey -> [{key, extra, note, at}]
+  const archiveStatus = {};  // experiment id -> 'VERIFIED' | 'FAILED' (archives imported this session)
   let events = store.get('overfitlab.events.v4', []);
   function logEvent(type, o = {}) {
     events.push({ t: localISO(), type, ...o });
@@ -79,8 +81,10 @@ window.OL = (() => {
     const c = { source: cfg.source, family: cfg.family, gridN: +cfg.gridN, costBps: +cfg.costBps, longShort: !!cfg.longShort, metric: cfg.metric,
       S: +cfg.S, B: +settings.B, assets: cfg.source === 'synthetic' ? +cfg.assets : 1, assetCorr: +cfg.assetCorr, weighting: cfg.weighting, rebalance: +cfg.rebalance || 1, shuffles: +settings.shuffles };
     if (cfg.costModel) c.costModel = { ...cfg.costModel };
+    for (const k of ['purge', 'embargo']) if (cfg[k] !== undefined && cfg[k] !== null && cfg[k] !== '') c[k] = Math.max(0, Math.round(+cfg[k]));
     if (cfg.source === 'synthetic') Object.assign(c, { seed: +cfg.seed, years: +cfg.years, oosYears: +cfg.oosYears, lockYears: +cfg.lockYears, vol: cfg.vol / 100, trend: cfg.trend / 100, drift: 0, regimeDays: +cfg.regimeDays, edgeFraction: +cfg.edgeFraction });
     else Object.assign(c, { csv: data.csvText, ppy: +cfg.ppy || 0, oosFrac: +cfg.oosFrac, lockFrac: +cfg.lockFrac, seed: 7, todayMs: Date.now() });
+    if (cfg.source === 'prices' && data.signalsText) Object.assign(c, { signalsCsv: data.signalsText, signalLag: +cfg.signalLag || 1 });
     return c;
   }
   const datasetKey = () => cfg.source === 'synthetic' ? OFEngine.syntheticKey(engineCfg()) : OFData.datasetHash(data.csvText);
@@ -106,15 +110,24 @@ window.OL = (() => {
     if (p) pc = OFProtocol.compareProtocol(p, OFProtocol.protocolSpec(R.engineCfg || R.cfg, R.dataset.hash, R.grid, R.dataset), lockInfo(), p.priorExperiments);
     const protocol = p ? { id: p.id, hash: p.hash, late: (p.priorExperiments || 0) > 0, deviations: pc ? pc.deviations : [], comparison: pc, frozenAt: p.frozenAt } : null;
     const onData = ledger.experiments.filter(e => e.datasetKey === dk);
-    const dof = OFDiligence.degreesOfFreedom({ cfg: R.engineCfg || R.cfg, N: R.N, experiments: onData.map(e => ({ cfg: { ...e.config, family: e.config.family } })).concat([{ cfg: R.engineCfg || R.cfg }]),
-      allDatasets: new Set(ledger.experiments.map(e => e.datasetKey)).size || 1, declared: declared[dk] || null });
+    const exps = onData.map(e => ({ id: e.id, cfg: { ...e.config }, N: e.searchSpace ? e.searchSpace.variants : null, at: e.created, datasetKey: dk }))
+      .concat([{ id: id || 'current', cfg: R.engineCfg || R.cfg, N: R.N, at: R.record ? R.record.created : null, datasetKey: dk }]);
+    const sledger = OFDiligence.searchLedger({ cfg: R.engineCfg || R.cfg, N: R.N, experiments: exps, allDatasets: new Set(ledger.experiments.map(e => e.datasetKey)).size || 1,
+      declared: declared[dk] || null, declarations: declarations[dk] || [], r: R });
+    const dof = sledger.dof;
+    let confidence = R.verdict.confidence;
+    if (confidence && sledger.sensitivity && sledger.sensitivity.changes) confidence = OFVerdict.addConfidenceReason(confidence, 'Counting the user-declared search would change the significance conclusion.');
     const base = { redTeam: E.redTeam || null, reproduced: id ? verified[id] : undefined, declared: declared[dk] || null, dof,
       protocol: protocol ? { ...protocol, deviations: protocol.deviations.length } : null, configs: R.history.configsOnDataset,
       uploaded: R.dataset.kind === 'prices' || R.dataset.kind === 'variants' };
     const scores = OFDiligence.scores(R, base);
     const auditObj = OFDiligence.auditChecklist({ r: R, protocol, dof, reproduced: base.reproduced, recordIntegrity: recordCheck ? recordCheck.ok : undefined });
-    const c = { ...base, protocolFull: protocol, scores, audit: auditObj,
-      convince: OFDiligence.convince(R, { ...base, protocol }),
+    const archive = id ? archiveStatus[id] : undefined;
+    const matrix = OFDiligence.evidenceMatrix(R, { ...base, scores, protocol, archive });
+    const lin = OFDiligence.lineage(R, { protocol: p ? { ...protocol, frozenAt: p.frozenAt } : null, redTeam: E.redTeam, verdict: { ...R.verdict, confidence: confidence && confidence.level }, dof, ledger: sledger,
+      loadedAt: data.loadedAt, at: R.record ? R.record.created : null, lockboxAt: (R.history.events.slice(-1)[0] || {}).at || null });
+    const c = { ...base, protocolFull: protocol, scores, audit: auditObj, ledger: sledger, confidence, archive, matrix, lineage: lin, modelRisk: OFDiligence.modelRisk(R),
+      convince: OFDiligence.convince(R, { ...base, protocol, ledger: sledger, archive }),
       credibility: OFDiligence.credibility(scores, dof),
       provenance: OFDiligence.provenance(R, { fileName: data.fileName, loadedAt: data.loadedAt, experimentId: id }),
       pipeline: OFDiligence.pipeline(R, { protocol, dof, redTeam: E.redTeam, audit: auditObj }),
@@ -135,6 +148,7 @@ window.OL = (() => {
     const nullCompare = c.nullRes ? OFResearch.locate(scoreObs(), c.nullRes.winners) : null;
     return { redTeam: c.redTeam, reproduced: c.reproduced, declared: c.declared, protocol: c.protocolFull ? { ...c.protocolFull } : null, scores: c.scores, audit: c.audit,
       budget: c.budget, dof: c.dof, provenance: c.provenance, convince: c.convince, families: c.families, portfolio: c.portfolio,
+      ledger: c.ledger, matrix: c.matrix, lineage: c.lineage, modelRisk: c.modelRisk,
       nullResult: c.nullRes, nullCompare, nullSeed: c.nullRes ? c.nullRes.seed : null, universes: c.universes,
       universesLocate: c.universes ? OFResearch.locate(R.winner.is.srAnn, c.universes.maxima) : null, created: R.record ? R.record.created : undefined };
   }
@@ -193,7 +207,7 @@ window.OL = (() => {
       { key: 'cscv', label: 'Calculating DSR and CSCV / PBO', m: /Cross-validating every split/, measured: [0.55, 0.75] },
       { key: 'purged', label: 'Purged + embargoed PBO', m: /Purged and embargoed/ },
       { key: 'robust', label: 'Metric robustness & out of sample', m: /other selection metrics|Scoring out of sample/ },
-      { key: 'lockbox', label: 'Landscape, costs, regimes, lockbox checks', m: /Robustness analytics|Preparing charts|Done/ },
+      { key: 'lockbox', label: 'Landscape, costs, capacity, regimes, lockbox checks', m: /Robustness analytics|Preparing charts|Done/ },
     ],
     redteam: [{ key: 'rt', label: 'Running red-team attacks', m: /./, measured: [0, 1], group: 'redteam' }],
     universes: [{ key: 'uni', label: 'Running null simulation (alternate universes)', m: /./, measured: [0, 1], group: 'universes' }],
@@ -530,7 +544,7 @@ window.OL = (() => {
   function route() {
     let name = (location.hash || '#dashboard').slice(1);
     if (!views[name]) name = 'dashboard';
-    if (st.mode === 'auditor' && views[name].research) { name = 'audit'; try { history.replaceState(null, '', '#audit'); } catch (e) { /* sandboxed frame */ } }
+    if (st.mode === 'auditor' && views[name].research) { name = 'lineage'; try { history.replaceState(null, '', '#lineage'); } catch (e) { /* sandboxed frame */ } }
     st.view = name;
     document.querySelectorAll('#rail a').forEach(a => { if (a.dataset.v === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     let sec = document.getElementById('v-' + name);
@@ -572,7 +586,7 @@ window.OL = (() => {
   function setMode(m) {
     st.mode = m; store.set('overfitlab.mode', m); document.body.dataset.mode = m;
     document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
-    if (m === 'auditor' && views[st.view] && views[st.view].research) go('audit'); else route();
+    if (m === 'auditor' && views[st.view] && (views[st.view].research || st.view === 'dashboard')) go('lineage'); else route();
   }
 
   // ================================================================ command palette
@@ -634,8 +648,8 @@ window.OL = (() => {
     $('setU').addEventListener('input', () => { settings.universes = +$('setU').value; $('setUo').textContent = settings.universes.toLocaleString(); saveSettings(); });
     $('setK').addEventListener('input', () => { settings.shuffles = +$('setK').value; $('setKo').textContent = settings.shuffles; saveSettings(); });
     $('setClear').addEventListener('click', () => { $('settings').close(); confirmBox('CLEAR LOCAL RESEARCH DATA', '<p>Delete the experiment ledger, lockbox log, protocols, declarations and event log stored in this browser? This cannot be undone, and it erases the history the disclosure score and lockbox checks rely on. Export the ledger first if you need it.</p>', 'Delete everything', () => {
-      ['overfitlab.ledger.v2', 'overfitlab.protocols.v3', 'overfitlab.declared.v3', 'overfitlab.events.v4'].forEach(store.del);
-      ledger = { experiments: [], lockboxEvents: [] }; protocols = []; declared = {}; events = []; st.version++; renderAll(); toast('Local research data cleared.');
+      ['overfitlab.ledger.v2', 'overfitlab.protocols.v3', 'overfitlab.declared.v3', 'overfitlab.declarations.v41', 'overfitlab.events.v4'].forEach(store.del);
+      ledger = { experiments: [], lockboxEvents: [] }; protocols = []; declared = {}; declarations = {}; events = []; st.version++; renderAll(); toast('Local research data cleared.');
     }); });
     $('cancelBtn').addEventListener('click', () => cancel());
     $('palBtn').addEventListener('click', openPal);
@@ -665,6 +679,8 @@ window.OL = (() => {
     get ledger() { return ledger; }, set ledger(v) { ledger = v; }, saveLedger,
     get protocols() { return protocols; }, set protocols(v) { protocols = v; store.set('overfitlab.protocols.v3', v); },
     get declared() { return declared; }, set declared(v) { declared = v; store.set('overfitlab.declared.v3', v); },
+    get declarations() { return declarations; }, set declarations(v) { declarations = v; store.set('overfitlab.declarations.v41', v); },
+    archiveStatus,
     get events() { return events; }, set events(v) { events = v; store.set('overfitlab.events.v4', v); }, logEvent,
     verified, extras, ex, get recordCheck() { return recordCheck; }, set recordCheck(v) { recordCheck = v; },
     engineCfg, datasetKey, historyFor, currentProtocol, lockInfo, ctx, reportExtra, scoreObs, knownSearch,
